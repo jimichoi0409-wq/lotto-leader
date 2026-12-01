@@ -1,38 +1,94 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lotto Leader</title>
-<!-- 스토어의 "지원 URL / 웹사이트" 로 쓰는 페이지. -->
+<title>Lotto Leader · 로또대장</title>
+<meta name="description" content="최대 24가지 패턴 필터로 로또 번호 조합을 만드는 무료 번호 생성기. 11개 복권, 8개 언어 지원.">
+<!-- 스토어의 "지원 URL / 웹사이트" 및 통신판매업 소명자료로 쓰는 페이지. -->
 <style>
-  :root { --bg: #fde046; --card: #fff; --fg: #222; --muted: #555; --accent: #b71c1c; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #2a2506; --card: #1b1b1b; --fg: #eee; --muted: #aaa; --accent: #ff8a80; } }
+  :root { --bg: #fde046; --card: #fff; --fg: #222; --muted: #555; --accent: #b71c1c; --line: #eee; --chip: #fff7cc; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #2a2506; --card: #1b1b1b; --fg: #eee; --muted: #aaa; --accent: #ff8a80; --line: #333; --chip: #2c2a1a; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg);
-         font: 16px/1.6 -apple-system, "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: 40px 16px; }
-  .card { background: var(--card); border-radius: 18px; padding: 28px 24px; }
+         font: 16px/1.65 -apple-system, "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 16px; }
+  .card { background: var(--card); border-radius: 18px; padding: 28px 24px; margin-bottom: 16px; }
   h1 { margin: 0 0 4px; font-size: 28px; }
+  h2 { margin: 0 0 10px; font-size: 19px; }
   p { margin: 8px 0; }
   .muted { color: var(--muted); font-size: 14px; }
+  .en { color: var(--muted); font-size: 14px; }
   a { color: var(--accent); }
-  ul { padding-left: 20px; }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin: 3px 0; }
+  .btn { display: inline-block; margin-top: 12px; padding: 10px 18px; border-radius: 999px;
+         background: #1a73e8; color: #fff; text-decoration: none; font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 0; list-style: none; }
+  .chips li { background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: 14px; margin: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { width: 38%; color: var(--muted); font-weight: 600; }
 </style>
 </head>
 <body>
 <main>
   <div class="card">
-    <h1>Lotto Leader · 로또대장</h1>
-    <p>Lottery number combinations with 19 pattern filters — Powerball, Mega Millions, Lotto 6/49, EuroMillions, Eurojackpot and Korea's Lotto 6/45.</p>
-    <p>19가지 패턴 필터로 로또 번호 조합을 만드는 번호 생성기입니다.</p>
+    <h1>로또대장 · Lotto Leader</h1>
+    <p>원하는 조건을 골라 로또 번호 조합을 만드는 <b>무료</b> 번호 생성기입니다.</p>
+    <p class="en">A free lottery number generator that builds combinations with up to 24 pattern filters.</p>
+    <a class="btn" href="https://play.google.com/store/apps/details?id=com.lottoleader.app">Google Play에서 받기</a>
+    <p class="muted">Android · Google Play 출시 심사 중 (공개 후 위 링크로 설치할 수 있습니다)</p>
+  </div>
+
+  <div class="card">
+    <h2>주요 기능 <span class="en">Features</span></h2>
     <ul>
-      <li><a href="privacy/">Privacy Policy · 개인정보처리방침</a></li>
-      <li><a href="terms/">Terms of Service · 서비스 약관</a></li>
-      <li>Support · 문의: <a href="mailto:jnhteamsoft@gmail.com">jnhteamsoft@gmail.com</a> (한지성)</li>
+      <li>최대 <b>24가지 패턴 필터</b> — 연속번호, 홀짝 비율, 과거 당첨 조합 제외 등. 남은 조합 수를 실시간으로 보여 줍니다.</li>
+      <li>저장한 조합을 공식 추첨 결과와 <b>자동으로 비교</b>해 당첨 여부를 확인합니다.</li>
+      <li>번호별 출현 통계, 추첨일 알림</li>
+      <li><b>8개 언어</b>: 한국어, English, Español, Français, Deutsch, 日本語, Tiếng Việt, Português (Brasil)</li>
     </ul>
-    <p class="muted">Every combination has the same chance of winning; the filters are for fun and reference only. This independent app is not affiliated with any lottery operator and does not sell tickets.<br>
-    모든 조합의 당첨 확률은 같으며, 필터는 재미와 참고용입니다. 복권 운영사와 관련 없는 독립 앱이며 복권을 판매하지 않습니다.</p>
+    <p><b>지원 복권 11종</b></p>
+    <ul class="chips">
+      <li>한국 로또 6/45</li><li>Powerball (미국)</li><li>Mega Millions (미국)</li><li>Lotto 6/49 (캐나다)</li>
+      <li>EuroMillions</li><li>Eurojackpot</li><li>Loto (프랑스)</li><li>로또6 (일본)</li><li>로또7 (일본)</li>
+      <li>Mega-Sena (브라질)</li><li>Mega 6/45 (베트남)</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>이용 요금과 수익 구조 <span class="en">Pricing</span></h2>
+    <ul>
+      <li>앱 다운로드와 모든 기능은 <b>무료</b>입니다.</li>
+      <li>앱의 수익은 앱 안에 표시되는 <b>광고(Google AdMob)</b>로만 발생합니다.</li>
+      <li>앱 내 결제, 정기 결제, 상품 판매가 없으며 이용자에게 대금을 받지 않습니다.</li>
+      <li>복권을 판매·대행하지 않으며, 현금이나 경품을 지급하지 않습니다.</li>
+    </ul>
+    <p class="en">Free to download and use. Revenue comes only from in-app ads (Google AdMob). No in-app purchases, subscriptions or sales; the app does not sell lottery tickets.</p>
+  </div>
+
+  <div class="card">
+    <h2>안내 <span class="en">Notice</span></h2>
+    <ul>
+      <li><a href="privacy/">개인정보처리방침 · Privacy Policy</a></li>
+      <li><a href="terms/">서비스 약관 · Terms of Service</a></li>
+      <li>문의 · Support: <a href="mailto:jnhteamsoft@gmail.com">jnhteamsoft@gmail.com</a></li>
+    </ul>
+    <p class="muted">모든 조합의 당첨 확률은 같으며, 필터는 재미와 참고용입니다. 복권 운영사와 관련 없는 독립 앱입니다.<br>
+    Every combination has the same chance of winning; the filters are for fun and reference only. This independent app is not affiliated with any lottery operator.</p>
+  </div>
+
+  <div class="card">
+    <h2>사업자 정보 <span class="en">Business information</span></h2>
+    <table>
+      <tr><th>상호</th><td>제이앤에이치소프트</td></tr>
+      <tr><th>대표자</th><td>한지성</td></tr>
+      <tr><th>사업자등록번호</th><td>444-33-01871</td></tr>
+      <tr><th>통신판매업 신고번호</th><td>제2026-수원장안-0849호</td></tr>
+      <tr><th>사업장 주소</th><td>경기도 수원시 장안구 송원로13번길 7, 401호 (송죽동)</td></tr>
+      <tr><th>이메일</th><td><a href="mailto:jnhteamsoft@gmail.com">jnhteamsoft@gmail.com</a></td></tr>
+    </table>
   </div>
 </main>
 </body>

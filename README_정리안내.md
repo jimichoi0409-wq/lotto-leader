@@ -645,3 +645,4 @@ python collect_draws.py --import eurojackpot 받은파일.csv   # 열: draw_date
 
 - 2026-12-01: 사업자등록(11-30, 일반과세자, 정보통신업/응용소프트웨어개발및공급업)과 통신판매업 신고(12-01, 수원시 장안구청) 완료. Play Console 한국 개발자 추가 정보 입력 확인 → 자동 검사 통과 → 프로덕션 버전 6 (100%, 32개국) 검토 제출.
 - 2026-12-02: 정식 출시 확인 (12-01 게시, Play 스토어 공개). AdMob 앱에 Google Play 스토어 연결 → AdMob 검토 중(보통 2~3일). app-ads.txt(jimichoi0409-wq.github.io/app-ads.txt) 정상, GDPR 동의 메시지 활성.
+- 2026-12-02: AdMob 앱 승인(광고 게재 사용 설정됨), app-ads.txt 확인 완료. 미국 주 개인정보 메시지 게시.

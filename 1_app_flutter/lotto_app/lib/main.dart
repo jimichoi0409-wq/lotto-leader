@@ -370,7 +370,7 @@ class _LottoFilterPageState extends State<LottoFilterPage>
     with WidgetsBindingObserver {
   static const String _logoAssetPath = 'assets/images/app_logo.png';
   // pubspec.yaml 의 version 과 같게 유지 (test/version_test.dart 가 확인)
-  static const String _appVersion = 'V1.0.0';
+  static const String _appVersion = 'V1.0.1';
   AppLocalizations get t => AppLocalizations.of(context);
   String get _lang => Localizations.localeOf(context).languageCode;
 

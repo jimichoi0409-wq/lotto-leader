@@ -30,6 +30,8 @@ const Map<String, String> _countryFlags = {
   'JP': '🇯🇵',
   'IE': '🇮🇪',
   'VN': '🇻🇳',
+  'FR': '🇫🇷',
+  'BR': '🇧🇷',
 };
 
 String flagOf(String country) => _countryFlags[country] ?? '🌐';

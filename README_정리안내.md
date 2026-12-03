@@ -646,3 +646,4 @@ python collect_draws.py --import eurojackpot 받은파일.csv   # 열: draw_date
 - 2026-12-01: 사업자등록(11-30, 일반과세자, 정보통신업/응용소프트웨어개발및공급업)과 통신판매업 신고(12-01, 수원시 장안구청) 완료. Play Console 한국 개발자 추가 정보 입력 확인 → 자동 검사 통과 → 프로덕션 버전 6 (100%, 32개국) 검토 제출.
 - 2026-12-02: 정식 출시 확인 (12-01 게시, Play 스토어 공개). AdMob 앱에 Google Play 스토어 연결 → AdMob 검토 중(보통 2~3일). app-ads.txt(jimichoi0409-wq.github.io/app-ads.txt) 정상, GDPR 동의 메시지 활성.
 - 2026-12-02: AdMob 앱 승인(광고 게재 사용 설정됨), app-ads.txt 확인 완료. 미국 주 개인정보 메시지 게시.
+- 2026-12-03: 버전 7 (1.0.1+7) 준비. Play vitals 권장 조치 반영: MainActivity 에서 WindowCompat.setDecorFitsSystemWindows(false) 로 edge-to-edge, gradle.properties 에 android.r8.optimizedResourceShrinking=true. 지원 중단 API(LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES, setStatusBarColor)는 Flutter 엔진(FlutterActivity/PlatformPlugin) 내부 사용이라 앱에서 제거 불가. 플러그인 업그레이드(flutter_local_notifications 23, google_mobile_ads 9.2)는 compileSdk 37 요구로 보류. 프랑스(FR)·브라질(BR) 국기 추가.

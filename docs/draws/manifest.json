@@ -10,9 +10,9 @@
     },
     "powerball": {
       "file": "powerball.csv",
-      "count": 1440,
-      "latestDate": "2026-11-30",
-      "sha256": "087b62482bec5c6b563b6bdb3d202dc490fe35cfdd99379132ac81199187eb7a",
+      "count": 1441,
+      "latestDate": "2026-12-02",
+      "sha256": "70afbd2fba0446f3d4c261d402fd6628a3acdf211d5a330e8d0c78692fe6f252",
       "revision": 0
     },
     "megamillions": {

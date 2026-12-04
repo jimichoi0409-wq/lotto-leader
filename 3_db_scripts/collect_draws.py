@@ -25,7 +25,7 @@
                → 기존 2_data 에 새 회차를 쌓아 가는 방식 (2026-10-25 추가)
   jp_loto6     くじしるべ 全回CSV (kujishirube.info/loto6/csv/) — 사이트가 영리·비영리 재배포를 명시적으로 허락
                (CSVの利用条件 2026年10月13日版). 공식 미즈호은행은 해외 접속 차단
-  vn_mega645   NhanAZ-Data/vietlott-research (Vietlott 공식 결과 PDF 대조 기록 포함) 를 기본으로,
+  vn_mega645   NhanAZ-Data/vietlott-data-collector, datasets 브랜치 (Vietlott 공식 결과 PDF 대조 기록 포함) 를 기본으로,
                vietvudanh/vietlott-data 와 겹치는 회차를 서로 대조해 하나라도 다르면 실패 처리.
                공식 vietlott.vn 은 해외 접속 차단. 데이터 이용 조건은 원 출처(Vietlott)를 따름
   ca649        자동 출처 없음. 과거분은 Kaggle "Lotto 6/49 Historical Dataset" (CC0) 를 --import 로 넣음 (2026-10-25,
@@ -329,7 +329,7 @@ def _check_official(game_id, draws):
 
 
 # ---------------------------------------------------------------- 베트남 메가 6/45 (공개 저장소 2곳 대조)
-VN_PRIMARY = "https://raw.githubusercontent.com/NhanAZ-Data/vietlott-research/main/datasets/draws/mega645/all.csv"
+VN_PRIMARY = "https://raw.githubusercontent.com/NhanAZ-Data/vietlott-data-collector/datasets/datasets/draws/mega645/all.csv"
 VN_SECONDARY = "https://raw.githubusercontent.com/vietvudanh/vietlott-data/main/data/power645.jsonl"
 
 

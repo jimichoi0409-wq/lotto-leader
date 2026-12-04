@@ -52,23 +52,23 @@
     },
     "jp_loto6": {
       "file": "jp_loto6.csv",
-      "count": 2159,
-      "latestDate": "2026-11-30",
-      "sha256": "77d0ee28b0caacd47f325180dc4b2af503e10b3fc5a0d6883b120eb11ae3e2cd",
+      "count": 2160,
+      "latestDate": "2026-12-03",
+      "sha256": "c6a0a68cc29023b87f5b47e60a7429877846d42f4e8ea291dd0984a6a76f9293",
       "revision": 0
     },
     "jp_loto7": {
       "file": "jp_loto7.csv",
-      "count": 705,
-      "latestDate": "2026-11-27",
-      "sha256": "4c87e0b5d12dd54f8cc917b2a262835dee1b706450ee5b37cf334c7d516a8181",
+      "count": 706,
+      "latestDate": "2026-12-04",
+      "sha256": "476a459bb28657c665c1702ffb1af60cf7ebc923f5ab673ff4354f01acf5bbd3",
       "revision": 0
     },
     "br_megasena": {
       "file": "br_megasena.csv",
-      "count": 3093,
-      "latestDate": "2026-12-01",
-      "sha256": "5bac050b8d2f5fca8d782b8e65017f951b1fef828def86296f985f0f310a0c9a",
+      "count": 3094,
+      "latestDate": "2026-12-03",
+      "sha256": "ba4b1970c308993a537e0fa765b5d9b92a589882938c43a4a7fa23b4260abaeb",
       "revision": 0
     },
     "vn_mega645": {

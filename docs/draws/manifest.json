@@ -17,9 +17,9 @@
     },
     "megamillions": {
       "file": "megamillions.csv",
-      "count": 173,
-      "latestDate": "2026-12-01",
-      "sha256": "7709f09ec81441eee6b4f0738a324f553fc170ffc32af2b131406d179791a840",
+      "count": 174,
+      "latestDate": "2026-12-04",
+      "sha256": "01adf751b6e2984b635140ebee235429930dd3ddb9f9c0c84f01112fe80ecbbe",
       "revision": 0
     },
     "ca649": {

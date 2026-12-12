@@ -27,3 +27,9 @@ local.properties
 
 # 테스터 이메일 (개인정보, 공개 저장소에 올리지 않음)
 5_store_assets/테스터_목록.csv
+
+# 홍보 쇼츠 제작 중간 파일·결과 영상 (용량 큼)
+6_promo_video/work/
+6_promo_video/output/
+6_promo_video/work_*.log
+6_promo_video/__pycache__/

@@ -1,33 +1,39 @@
 """로또대장 홍보 쇼츠(9:16, 100~120초) 자동 제작기
 
+하루에 한 그룹(4개 언어)씩 만듭니다. A그룹(한국어·영어·일본어·스페인어) → 다음 날 B그룹(프랑스어·독일어·
+포르투갈어·베트남어) → 다시 A그룹 ... 순서로 번갈아 고릅니다 (promo_config.json 의 groups).
+
 하는 일 (언어마다):
   1) 안드로이드 에뮬레이터를 9:16 화면(1080x1920)으로 맞춥니다.
   2) 앱 소스의 자동 시연(integration_test/promo_demo_test.dart)을 실행하며 화면을 녹화합니다.
-     시연: 언어 → 복권 선택 → 많이/적게 나온 번호 → 필터를 하나씩 켜며 남은 조합 수 감소
-           → 번호 제외·포함 → 번호 추출 → 기록 → 당첨번호
-  3) 녹화 영상에 자막(해당 언어)·터치 표시·끝 화면을 붙여 쇼츠 영상(mp4)을 만듭니다.
-  4) YouTube 제목·설명·해시태그와 2일 업로드 계획을 만듭니다.
+     ① 언어 선택 ② 복권 선택 ③ 포함 1개·제외 1~3개 번호 ④ 패턴 필터 무작위로 하나씩 적용(8~10개)
+     ⑤ 추출 개수 입력 → 번호 추출 → 보내기.  고르는 번호·필터·개수는 날짜·언어마다 달라집니다.
+  3) 녹화 영상에 검은색 반투명 설명 상자·터치 표시·①~⑤ 정리 화면·다운로드 화면·배경음악을 붙입니다.
+  4) 바탕화면\\로또리더영상\\<날짜>_<그룹>그룹\\ 에 영상과 유튜브 제목·설명(영상정보.json)을 저장합니다.
+  5) --upload 를 주면 유튜브에 올립니다 (youtube_upload.py, 채널 로그인이 되어 있어야 함).
 
-사용법 (PowerShell, 이 폴더에서):
-  python make_shorts.py                    # 8개 언어 전부
-  python make_shorts.py --langs ko,en      # 일부 언어만
-  python make_shorts.py --bgm music.mp3    # 배경음악 넣기 (저작권 걱정 없는 음악만)
-  python make_shorts.py --compose-only     # 녹화는 건너뛰고 이미 녹화한 영상으로 다시 합성
-
-결과: output\\<날짜>\\lottoleader_shorts_<언어>.mp4, 업로드_계획.md
+사용법 (PowerShell, 이 폴더에서) — 보통은 바탕화면 '로또리더 영상 만들기' 아이콘으로 실행:
+  python make_shorts.py                    # 오늘 차례인 그룹
+  python make_shorts.py --group A          # A그룹으로 지정
+  python make_shorts.py --langs ko         # 한 언어만 (시험용)
+  python make_shorts.py --upload           # 만든 뒤 유튜브에 바로 올리기
+  python make_shorts.py --compose-only     # 녹화는 건너뛰고 마지막 녹화로 다시 합성
 """
 
 from __future__ import annotations
 
 import argparse
+import ctypes
+import hashlib
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
 import threading
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -36,47 +42,94 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
 APP = PROJECT / "1_app_flutter" / "lotto_app"
 WORK = HERE / "work"
-OUT_ROOT = HERE / "output"
+CONFIG = json.loads((HERE / "promo_config.json").read_text(encoding="utf-8"))
 
 ALL_LANGS = ["ko", "en", "ja", "es", "fr", "de", "pt", "vi"]
+LANG_KO = {"ko": "한국어", "en": "영어", "ja": "일본어", "es": "스페인어", "fr": "프랑스어",
+           "de": "독일어", "pt": "포르투갈어", "vi": "베트남어"}
 
-# ---- 화면 배치 (1080x1920) ----
 W, H = 1080, 1920
-PHONE_W = 780
-PHONE_H = round(PHONE_W * 16 / 9)  # 1387
-PHONE_X = (W - PHONE_W) // 2
-PHONE_Y = 450
-BEZEL = 16
-PANEL = (40, 120, W - 40, 420)  # 자막 상자
-END_SEC = 6.0
 FPS = 30
-TARGET_MIN, TARGET_MAX = 100.0, 120.0
-
+RECAP_SEC = 6.5   # ①~⑤ 정리 화면
+END_SEC = 5.5     # 다운로드 화면
+XF = 0.4          # 화면 넘어갈 때 겹치는 시간
+TARGET_MIN, TARGET_MAX = (float(x) for x in CONFIG.get("length_sec", [100, 120]))
 BRAND_YELLOW = (253, 224, 70)
 DARK = (40, 39, 39)
 
 WIN_FONTS = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
-FONTS = {
-    # 언어: (파일, ASS 글꼴 이름)
-    "ko": (APP / "assets" / "fonts" / "esamanru Bold.ttf", "esamanru"),
+CAP_FONTS = {
+    # 설명 상자(libass)용: (파일, 글꼴 이름)
+    "ko": (WIN_FONTS / "NotoSansKR-Bold.ttf", "Noto Sans KR"),
     "ja": (WIN_FONTS / "NotoSansJP-Bold.ttf", "Noto Sans JP"),
     "latin": (WIN_FONTS / "NotoSans-Bold.ttf", "Noto Sans"),
 }
-# 자막(libass)용 글꼴. 한국어는 libass 가 이사만루를 찾지 못해 Noto Sans KR 을 씁니다(끝 화면은 이사만루).
-CAPTION_FONTS = {"ko": (WIN_FONTS / "NotoSansKR-Bold.ttf", "Noto Sans KR")}
-APP_NAME = {"ko": "로또대장"}
+APP_FONT_KO = APP / "assets" / "fonts" / "esamanru Bold.ttf"   # 끝 화면의 '로또대장' (앱과 같은 글꼴)
 
 
-def caption_font_for(lang: str) -> tuple[Path, str]:
-    return CAPTION_FONTS.get(lang) or font_for(lang)
-
-
-def font_for(lang: str) -> tuple[Path, str]:
-    return FONTS.get(lang, FONTS["latin"])
+def cap_font(lang: str) -> tuple[Path, str]:
+    return CAP_FONTS.get(lang, CAP_FONTS["latin"])
 
 
 def log(msg: str) -> None:
     print(msg, flush=True)
+
+
+# ---------------------------------------------------------------- 폴더·진행 기록
+def desktop() -> Path:
+    """Windows 가 알려 주는 실제 바탕화면 폴더 (OneDrive 로 옮겨진 경우 포함)."""
+    try:
+        import uuid
+        guid = uuid.UUID("{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}")
+        g = (ctypes.c_byte * 16).from_buffer_copy(guid.bytes_le)
+        buf = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(buf)) == 0:
+            p = Path(buf.value)
+            ctypes.windll.ole32.CoTaskMemFree(buf)
+            return p
+    except Exception:  # noqa: BLE001
+        pass
+    return Path.home() / "Desktop"
+
+
+OUT_ROOT = desktop() / CONFIG.get("output_folder", "로또리더영상")
+STATE_FILE = OUT_ROOT / "_진행기록.json"
+LOCK_FILE = OUT_ROOT / "_작업중.lock"
+
+
+def load_state() -> dict:
+    if STATE_FILE.exists():
+        try:
+            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+    return {"history": []}
+
+
+def next_group() -> str:
+    """마지막으로 만든 그룹의 다음 그룹 (처음이면 A)."""
+    groups = list(CONFIG["groups"])
+    hist = load_state().get("history", [])
+    if not hist:
+        return groups[0]
+    last = hist[-1]["group"]
+    return groups[(groups.index(last) + 1) % len(groups)] if last in groups else groups[0]
+
+
+def record_made(group: str, day: str, folder: Path, langs: list[str]) -> None:
+    st = load_state()
+    st.setdefault("history", []).append({"date": day, "group": group, "langs": langs, "folder": folder.name,
+                                         "made_at": datetime.now().isoformat(timespec="seconds")})
+    st["history"] = st["history"][-200:]
+    STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def group_folder(day: str, group: str) -> Path:
+    return OUT_ROOT / f"{day}_{group}그룹"
+
+
+def seed_for(day: str, lang: str) -> int:
+    return int(hashlib.md5(f"{day}:{lang}".encode()).hexdigest()[:7], 16)
 
 
 # ---------------------------------------------------------------- 도구 찾기
@@ -89,7 +142,7 @@ def find_tools() -> dict[str, str]:
     tools = {
         "adb": str(sdk / "platform-tools" / "adb.exe"),
         "emulator": str(sdk / "emulator" / "emulator.exe"),
-        "flutter": shutil.which("flutter") or "",
+        "flutter": shutil.which("flutter") or shutil.which("flutter.bat") or "",
         "ffmpeg": shutil.which("ffmpeg") or "",
         "ffprobe": shutil.which("ffprobe") or "",
     }
@@ -99,36 +152,40 @@ def find_tools() -> dict[str, str]:
     return tools
 
 
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
 # ---------------------------------------------------------------- 에뮬레이터
 class Device:
     def __init__(self, tools: dict[str, str], avd: str):
         self.t = tools
         self.avd = avd
         self.serial = ""
+        self.started = False
 
     def adb(self, *args: str, check: bool = True, timeout: int = 60) -> str:
         cmd = [self.t["adb"]] + (["-s", self.serial] if self.serial else []) + list(args)
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=timeout)
+                           errors="replace", timeout=timeout, creationflags=NO_WINDOW)
         if check and r.returncode != 0:
             raise RuntimeError(f"adb {' '.join(args)} 실패: {r.stderr.strip()}")
         return r.stdout
 
     def connect(self) -> None:
         lines = self.adb("devices").splitlines()[1:]
-        devs = [l.split()[0] for l in lines if l.strip().endswith("\tdevice")]
-        emus = [d for d in devs if d.startswith("emulator-")]
+        emus = [l.split()[0] for l in lines if l.strip().endswith("\tdevice") and l.startswith("emulator-")]
         if emus:
             self.serial = emus[0]
             log(f"에뮬레이터 연결됨: {self.serial}")
             return
         log(f"에뮬레이터({self.avd})를 켭니다. 1~2분 걸릴 수 있습니다...")
-        # 이 PC 에서는 스냅샷 복원·GPU 가속으로 켜면 에뮬레이터가 꺼져서, 새로 부팅 + 소프트웨어 그래픽을 씁니다.
+        # 이 PC 에서는 스냅샷 복원·GPU 가속으로 켜면 에뮬레이터가 꺼져서, 새로 부팅 + 소프트웨어 그래픽 + 4GB 메모리.
         WORK.mkdir(parents=True, exist_ok=True)
         subprocess.Popen([self.t["emulator"], "-avd", self.avd, "-no-boot-anim", "-no-audio",
                           "-no-snapshot", "-gpu", "swiftshader_indirect", "-memory", "4096"],
                          stdout=open(WORK / "emulator.log", "w"), stderr=subprocess.STDOUT,
                          creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        self.started = True
         end = time.time() + 300
         while time.time() < end:
             time.sleep(3)
@@ -166,9 +223,14 @@ class Device:
         self.adb("shell", "wm", "size", "reset", check=False)
         self.adb("shell", "wm", "density", "reset", check=False)
 
+    def shutdown(self) -> None:
+        if self.serial and self.started:
+            log("에뮬레이터를 끕니다.")
+            self.adb("emu", "kill", check=False)
+
 
 # ---------------------------------------------------------------- 녹화
-def record_language(dev: Device, lang: str, wdir: Path) -> None:
+def record_language(dev: Device, lang: str, wdir: Path, seed: int) -> None:
     wdir.mkdir(parents=True, exist_ok=True)
     events: list[dict] = []
     ready, ended = threading.Event(), threading.Event()
@@ -176,7 +238,10 @@ def record_language(dev: Device, lang: str, wdir: Path) -> None:
     dev.adb("logcat", "-c", check=False)
     logcat = subprocess.Popen([dev.t["adb"], "-s", dev.serial, "logcat", "-v", "raw", "-s", "flutter:I"],
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                              encoding="utf-8", errors="replace")
+                              encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+
+    def close_share_sheet() -> None:
+        dev.adb("shell", "input", "keyevent", "4", check=False)   # 뒤로 → 공유 창 닫기
 
     def read_log() -> None:
         assert logcat.stdout
@@ -190,6 +255,8 @@ def record_language(dev: Device, lang: str, wdir: Path) -> None:
             events.append(e)
             if e["k"] == "ready":
                 ready.set()
+            elif e["k"] == "share":
+                threading.Timer(3.2, close_share_sheet).start()
             elif e["k"] == "end":
                 ended.set()
 
@@ -202,29 +269,29 @@ def record_language(dev: Device, lang: str, wdir: Path) -> None:
          "--driver=test_driver/integration_test.dart",
          "--target=integration_test/promo_demo_test.dart",
          "-d", dev.serial,
-         f"--dart-define=PROMO_LANG={lang}", "--dart-define=SCREENSHOT_MODE=true"],
-        cwd=APP, stdout=drive_log, stderr=subprocess.STDOUT)
+         f"--dart-define=PROMO_LANG={lang}", f"--dart-define=PROMO_SEED={seed}",
+         "--dart-define=SCREENSHOT_MODE=true"],
+        cwd=APP, stdout=drive_log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
 
     end = time.time() + 1500
     while not ready.wait(2):
         if drive.poll() is not None or time.time() > end:
             logcat.kill()
-            sys.exit(f"[중단] [{lang}] 시연이 시작되지 않았습니다. 기록: {wdir / 'flutter_drive.log'}")
+            raise RuntimeError(f"[{lang}] 시연이 시작되지 않았습니다. 기록: {wdir / 'flutter_drive.log'}")
 
     # 휴대폰 화면 녹화는 한 번에 최대 3분이라, 끝날 때까지 여러 조각으로 이어서 녹화합니다.
-    # 조각마다 시작 시각(기기 시계)을 함께 기록해 두었다가 합성할 때 이어 붙입니다.
     stop_flag = "/sdcard/promo_stop"
     dev.adb("shell", f"rm -f {stop_flag} /sdcard/promo_{lang}_*.mp4", check=False)
     loop = (f"i=0; while [ ! -f {stop_flag} ]; do echo SEG $i $(date +%s%N); "
             f"screenrecord --bit-rate 16000000 --time-limit 170 /sdcard/promo_{lang}_$i.mp4; "
             f"i=$((i+1)); done; echo DONE")
     rec = subprocess.Popen([dev.t["adb"], "-s", dev.serial, "shell", loop],
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    assert rec.stdout
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=NO_WINDOW)
     segs: list[dict] = []
 
     def read_segs() -> None:
-        for line in rec.stdout:  # type: ignore[union-attr]
+        assert rec.stdout
+        for line in rec.stdout:
             parts = line.split()
             if len(parts) == 3 and parts[0] == "SEG":
                 segs.append({"file": f"raw_{parts[1]}.mp4", "t0": int(parts[2]) / 1e6})
@@ -260,53 +327,15 @@ def record_language(dev: Device, lang: str, wdir: Path) -> None:
         rc = -1
     drive_log.close()
     logcat.kill()
-    (wdir / "events.json").write_text(json.dumps({"segs": segs, "events": events}, ensure_ascii=False, indent=1),
-                                      encoding="utf-8")
+    (wdir / "events.json").write_text(json.dumps({"segs": segs, "events": events, "seed": seed},
+                                                 ensure_ascii=False, indent=1), encoding="utf-8")
     status = "성공" if rc == 0 else f"종료 코드 {rc} (기록 확인: flutter_drive.log)"
     log(f"[{lang}] 녹화 완료 ({len(segs)}조각, {size / 1e6:.1f}MB), 시연 {status}")
+    if rc != 0 and not ended.is_set():
+        raise RuntimeError(f"[{lang}] 시연이 끝까지 진행되지 않았습니다. 기록: {wdir / 'flutter_drive.log'}")
 
 
-# ---------------------------------------------------------------- 그림 만들기
-def rounded(draw: ImageDraw.ImageDraw, box, r, fill) -> None:
-    draw.rounded_rectangle(box, radius=r, fill=fill)
-
-
-def make_background(path: Path) -> None:
-    img = Image.new("RGB", (W, H), BRAND_YELLOW)
-    # 그림자
-    shadow = Image.new("L", (W, H), 0)
-    sd = ImageDraw.Draw(shadow)
-    sd.rounded_rectangle((PHONE_X - BEZEL + 6, PHONE_Y - BEZEL + 14, PHONE_X + PHONE_W + BEZEL + 6,
-                          PHONE_Y + PHONE_H + BEZEL + 14), radius=70, fill=110)
-    shadow = shadow.filter(ImageFilter.GaussianBlur(18))
-    img.paste((150, 130, 20), (0, 0), shadow)
-    d = ImageDraw.Draw(img)
-    rounded(d, (PHONE_X - BEZEL, PHONE_Y - BEZEL, PHONE_X + PHONE_W + BEZEL, PHONE_Y + PHONE_H + BEZEL),
-            64, (25, 25, 25))
-    # 자막 상자
-    ps = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(ps).rounded_rectangle((PANEL[0] + 4, PANEL[1] + 10, PANEL[2] + 4, PANEL[3] + 10),
-                                         radius=40, fill=70)
-    img.paste((170, 150, 30), (0, 0), ps.filter(ImageFilter.GaussianBlur(12)))
-    rounded(d, PANEL, 40, (255, 255, 255))
-    img.save(path)
-
-
-def make_frame(path: Path) -> None:
-    """앱 화면 위에 덮는 테두리: 앱의 네모난 모서리를 둥글게 가립니다."""
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle((PHONE_X - BEZEL, PHONE_Y - BEZEL, PHONE_X + PHONE_W + BEZEL, PHONE_Y + PHONE_H + BEZEL),
-                        radius=64, fill=(25, 25, 25, 255))
-    hole = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(hole).rounded_rectangle((PHONE_X, PHONE_Y, PHONE_X + PHONE_W, PHONE_Y + PHONE_H),
-                                           radius=48, fill=255)
-    alpha = img.getchannel("A")
-    alpha.paste(0, (0, 0), hole)
-    img.putalpha(alpha)
-    img.save(path)
-
-
+# ---------------------------------------------------------------- 글자·그림 도우미
 def wrap(text: str, font: ImageFont.FreeTypeFont, max_w: int, cjk: bool) -> list[str]:
     out: list[str] = []
     for para in text.split("\n"):
@@ -324,42 +353,9 @@ def wrap(text: str, font: ImageFont.FreeTypeFont, max_w: int, cjk: bool) -> list
     return out
 
 
-def make_endcard(path: Path, lang: str, cap: dict) -> None:
-    img = Image.new("RGB", (W, H), BRAND_YELLOW)
-    d = ImageDraw.Draw(img)
-    fpath, _ = font_for(lang)
-    icon_src = PROJECT / "5_store_assets" / "play_store_icon_512.png"
-    if icon_src.exists():
-        icon = Image.open(icon_src).convert("RGBA").resize((380, 380), Image.LANCZOS)
-        mask = Image.new("L", icon.size, 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, 380, 380), radius=86, fill=255)
-        sh = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(sh).rounded_rectangle((350 + 8, 420 + 16, 730 + 8, 800 + 16), radius=86, fill=120)
-        img.paste((150, 130, 20), (0, 0), sh.filter(ImageFilter.GaussianBlur(20)))
-        img.paste(icon, (350, 420), mask)
-    name = APP_NAME.get(lang, "Lotto Leader")
-    f_name = ImageFont.truetype(str(fpath), 104)
-    d.text((W / 2, 900), name, font=f_name, fill=DARK, anchor="mt")
-    # Google Play 알약 버튼
-    f_btn = ImageFont.truetype(str(fpath), 50)
-    lines = wrap(cap["end_sub"], f_btn, 820, lang == "ja")
-    bh = 70 * len(lines) + 70
-    rounded(d, (110, 1110, W - 110, 1110 + bh), bh // 2 if len(lines) == 1 else 50, (20, 20, 20))
-    for i, ln in enumerate(lines):
-        d.text((W / 2, 1110 + 35 + i * 70), ln, font=f_btn, fill=(255, 255, 255), anchor="mt")
-    # 안내 문구
-    f_small = ImageFont.truetype(str(fpath), 36)
-    y = 1440
-    for ln in wrap(cap["disclaimer"], f_small, 900, lang == "ja"):
-        d.text((W / 2, y), ln, font=f_small, fill=(70, 65, 40), anchor="mt")
-        y += 54
-    img.save(path)
-
-
-# ---------------------------------------------------------------- 자막 (ASS)
 def fmt_num(n: int, lang: str) -> str:
-    s = f"{n:,}"
-    if lang in ("es", "pt", "de", "vi"):
+    s = f"{int(n):,}"
+    if lang in ("de", "es", "pt", "vi"):
         return s.replace(",", ".")
     if lang == "fr":
         return s.replace(",", "\u202f")
@@ -375,88 +371,11 @@ def ass_time(sec: float) -> str:
 
 
 def ass_escape(s: str) -> str:
-    return s.replace("\\", "").replace("{", "(").replace("}", ")")
+    return s.replace("\\", "\\\\").replace("{", "(").replace("}", ")")
 
 
-def caption_lines(e: dict, cap: dict, lang: str) -> list[str] | None:
-    k = e["k"]
-    f = lambda n: fmt_num(int(n), lang)  # noqa: E731
-    if k == "hook":
-        return [cap["hook1"], cap["hook2"].format(n=f(e["n"]))]
-    if k in ("lang", "games", "freq", "exclude", "include", "result", "history", "winners"):
-        return [cap[k]]
-    if k == "filters":
-        return [cap["filters1"], cap["filters2"]]
-    if k == "filter":
-        line = cap["filter"].format(i=e["i"], title=e.get("title", ""))
-        if e["from"] == e["to"]:  # 이 복권에서는 줄어든 조합이 없으면 숫자 줄은 생략
-            return [line]
-        return [line, cap["remain"].format(a=f(e["from"]), b=f(e["to"]))]
-    if k == "filterAll":
-        return [cap["filterAll"], cap["remain"].format(a=f(e["from"]), b=f(e["to"]))]
-    if k == "excludeDone":
-        return [cap["exclude"] + "  " + " · ".join(map(str, e.get("nums", []))),
-                cap["remain"].format(a=f(e["from"]), b=f(e["to"]))]
-    if k == "includeDone":
-        return [cap["include"] + "  " + " · ".join(map(str, e.get("nums", []))),
-                cap["remain"].format(a=f(e["from"]), b=f(e["to"]))]
-    if k == "extractReady":
-        return [cap["extract1"], cap["extract2"].format(n=f(e["n"]))]
-    return None
-
-
-def build_ass(path: Path, lang: str, cap: dict, events: list[dict], tf, out_len: float,
-              dpr: float, rec_w: int, rec_h: int) -> None:
-    fpath, fname = caption_font_for(lang)
-    cjk = lang == "ja"
-    max_w = PANEL[2] - PANEL[0] - 60
-    measure = 0.9  # libass 는 같은 크기에서 Pillow 보다 글자가 조금 작게 나옵니다
-    panel_h = PANEL[3] - PANEL[1] - 40
-
-    def block(lines: list[str]) -> str:
-        """첫 줄은 검정(제목), 둘째 줄은 빨강(조합 수). 상자에 맞게 글자 크기를 줄입니다."""
-        for size1 in (60, 56, 52, 48, 44, 40, 36):
-            size2 = int(size1 * 1.12)
-            f1 = ImageFont.truetype(str(fpath), int(size1 * measure))
-            f2 = ImageFont.truetype(str(fpath), int(size2 * measure))
-            l1 = wrap(lines[0], f1, max_w, cjk)
-            l2 = wrap(lines[1], f2, max_w, cjk) if len(lines) > 1 else []
-            height = len(l1) * size1 * 1.25 + len(l2) * size2 * 1.25
-            if height <= panel_h:
-                break
-        parts = [f"{{\\fs{size1}\\c&H282727&}}" + "\\N".join(ass_escape(x) for x in l1)]
-        if l2:
-            parts.append(f"{{\\fs{size2}\\c&H2828C6&}}" + "\\N".join(ass_escape(x) for x in l2))
-        return "\\N".join(parts)
-
-    caps = [(tf(e["u"]), caption_lines(e, cap, lang)) for e in events]
-    caps = [(t, ls) for t, ls in caps if ls]
-    cy = (PANEL[1] + PANEL[3]) // 2
-    rows = []
-    for i, (t, ls) in enumerate(caps):
-        t_end = caps[i + 1][0] if i + 1 < len(caps) else out_len
-        if t_end - t < 0.3:
-            continue
-        rows.append(f"Dialogue: 0,{ass_time(t)},{ass_time(t_end)},Cap,,0,0,0,,"
-                    f"{{\\an5\\pos({W // 2},{cy})\\fad(180,0)}}{block(ls)}")
-
-    sx = PHONE_W / rec_w
-    sy = PHONE_H / rec_h
-    circle = "m -40 0 b -40 -22 -22 -40 0 -40 b 22 -40 40 -22 40 0 b 40 22 22 40 0 40 b -22 40 -40 22 -40 0"
-    for e in events:
-        if e["k"] != "tap":
-            continue
-        t = tf(e["u"])
-        if t < 0 or t > out_len:
-            continue
-        x = PHONE_X + e["x"] * dpr * sx
-        y = PHONE_Y + e["y"] * dpr * sy
-        if not (PHONE_X <= x <= PHONE_X + PHONE_W and PHONE_Y <= y <= PHONE_Y + PHONE_H):
-            continue
-        rows.append(f"Dialogue: 1,{ass_time(t)},{ass_time(t + 0.55)},Tap,,0,0,0,,"
-                    f"{{\\an5\\pos({x:.0f},{y:.0f})\\fad(60,300)\\t(0,550,\\fscx135\\fscy135)\\p1}}{circle}")
-
-    head = f"""[Script Info]
+def ass_head(fname: str) -> str:
+    return f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
 PlayResY: {H}
@@ -465,28 +384,58 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cap,{fname},56,&H00272828,&H00272828,&H00FFFFFF,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,40,40,40,1
+Style: Box,Arial,20,&H00000000,&H00000000,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+Style: Txt,{fname},80,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,5,30,30,30,1
 Style: Tap,Arial,20,&H70FFFFFF,&H70FFFFFF,&H30303030,&H00000000,0,0,0,0,100,100,0,0,1,4,0,5,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    path.write_text(head + "\n".join(rows) + "\n", encoding="utf-8-sig")
 
 
-# ---------------------------------------------------------------- 합성
-def probe(tools: dict[str, str], f: Path) -> tuple[int, int, float]:
-    r = subprocess.run([tools["ffprobe"], "-v", "error", "-select_streams", "v:0", "-show_entries",
-                        "stream=width,height:format=duration", "-of", "json", str(f)],
-                       capture_output=True, text=True)
-    j = json.loads(r.stdout)
-    s = j["streams"][0]
-    return int(s["width"]), int(s["height"]), float(j["format"]["duration"])
+def box_rows(t0: float, t1: float, lines: list[str], cy: int, lang: str) -> list[str]:
+    """참고 이미지처럼 화면 가로 전체의 검은색 반투명 상자 + 흰 글씨 (둘째 줄은 노란색)."""
+    fpath, _ = cap_font(lang)
+    cjk = lang == "ja"
+    max_w = W - 110
+    # libass 는 글꼴의 (위+아래 여백) 높이를 크기로 맞춰서, Noto 글꼴은 숫자보다 약 0.7배로 보입니다.
+    m = 0.72
+    chosen = None
+    for size1 in (136, 128, 120, 112, 104, 96, 88):
+        size2 = int(size1 * 0.74)
+        f1 = ImageFont.truetype(str(fpath), int(size1 * m))
+        f2 = ImageFont.truetype(str(fpath), int(size2 * m))
+        l1 = wrap(lines[0], f1, max_w, cjk)
+        l2 = wrap(lines[1], f2, max_w, cjk) if len(lines) > 1 and lines[1] else []
+        if len(l1) == 1 and len(l2) <= 1:
+            chosen = (size1, size2, l1, l2)
+            break
+    if chosen is None:   # 한 줄에 안 들어가면 작은 크기로 줄바꿈
+        size1, size2 = 96, 72
+        l1 = wrap(lines[0], ImageFont.truetype(str(fpath), int(size1 * m)), max_w, cjk)
+        l2 = wrap(lines[1], ImageFont.truetype(str(fpath), int(size2 * m)), max_w, cjk) \
+            if len(lines) > 1 and lines[1] else []
+    else:
+        size1, size2, l1, l2 = chosen
+    text_h = (len(l1) * size1 + len(l2) * size2) * 0.86
+    bh = int(text_h + 90)
+    y0 = int(cy - bh / 2)
+    fade = "\\fad(200,250)"
+    rect = f"m 0 0 l {W} 0 l {W} {bh} l 0 {bh}"
+    txt = f"{{\\fs{size1}}}" + "\\N".join(ass_escape(x) for x in l1)
+    if l2:
+        txt += f"\\N{{\\fs{size2}\\c&H46E0FD&}}" + "\\N".join(ass_escape(x) for x in l2)
+    return [
+        f"Dialogue: 0,{ass_time(t0)},{ass_time(t1)},Box,,0,0,0,,"
+        f"{{\\an7\\pos(0,{y0})\\1c&H000000&\\1a&H5A&\\bord0\\shad0{fade}\\p1}}{rect}",
+        f"Dialogue: 1,{ass_time(t0)},{ass_time(t1)},Txt,,0,0,0,,{{\\an5\\pos({W // 2},{cy}){fade}}}{txt}",
+    ]
 
 
-WAIT_KEEP_HEAD = 1.4  # "적용"을 누른 뒤 계산 중 화면을 보여 주는 시간(초)
-WAIT_KEEP_TAIL = 0.9  # 결과가 나오기 직전 남겨 두는 시간(초)
-RESULT_KEYS = {"filter", "filterAll", "excludeDone", "includeDone", "result"}
+# ---------------------------------------------------------------- 합성 계획 (계산 대기 잘라내기)
+WAIT_KEEP_HEAD = 1.3  # "적용"을 누른 뒤 계산 중 화면을 보여 주는 시간(초)
+WAIT_KEEP_TAIL = 0.8  # 결과가 나오기 직전 남겨 두는 시간(초)
+RESULT_KEYS = {"filter", "filterAll", "filterUndo", "incexDone", "result"}
 
 
 def plan_cuts(events: list[dict], start: float, stop: float) -> list[tuple[float, float]]:
@@ -511,23 +460,192 @@ def plan_cuts(events: list[dict], start: float, stop: float) -> list[tuple[float
     return [(a, b) for a, b in keep if b - a > 30]
 
 
-def compose(tools: dict[str, str], lang: str, wdir: Path, out: Path, cap: dict, bgm: Path | None) -> float:
+def probe(tools: dict[str, str], f: Path) -> tuple[int, int, float]:
+    r = subprocess.run([tools["ffprobe"], "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=width,height:format=duration", "-of", "json", str(f)],
+                       capture_output=True, text=True, creationflags=NO_WINDOW)
+    j = json.loads(r.stdout)
+    s = j["streams"][0]
+    return int(s["width"]), int(s["height"]), float(j["format"]["duration"])
+
+
+def caption_boxes(events: list[dict], cap: dict, lang: str) -> list[tuple[float, float, list[str], int]]:
+    """(시작 기기시각 ms, 보여 줄 실제 시간 초, [큰 줄, 작은 줄], 상자 가운데 y)"""
+    f = lambda n: fmt_num(int(n), lang)  # noqa: E731
+    out = []
+    for e in events:
+        k = e["k"]
+        if k == "step":
+            out.append((e["u"], 2.9, cap[f"s{e['i']}"], 960))
+        elif k == "incexDone":
+            inc = ", ".join(map(str, e.get("inc", [])))
+            exc = ", ".join(map(str, e.get("exc", [])))
+            l1, l2 = cap["incex"]
+            out.append((e["u"] + 150, 1.9, [l1.format(inc=inc, exc=exc), l2.format(b=f(e["to"]))], 1500))
+        elif k == "filtersDone" and e.get("count", 0):
+            l1, l2 = cap["filters"]
+            out.append((e["u"] + 100, 2.5, [l1.format(k=e["count"]), l2.format(a=f(e["from"]), b=f(e["n"]))], 960))
+        elif k == "result":
+            l1, l2 = cap["result"]
+            out.append((e["u"] + 150, 2.6, [l1.format(n=e["n"]), l2], 1580))
+    return out
+
+
+def build_ass(path: Path, lang: str, cap: dict, events: list[dict], tf, out_len: float,
+              dpr: float, rec_w: int, rec_h: int) -> None:
+    _, fname = cap_font(lang)
+    rows: list[str] = []
+    boxes = caption_boxes(events, cap, lang)
+    starts = [tf(u) for u, *_ in boxes]
+    for i, (u, dur, lines, cy) in enumerate(boxes):
+        t0 = starts[i]
+        t1 = tf(u + dur * 1000)
+        if i + 1 < len(boxes):
+            t1 = min(t1, starts[i + 1] - 0.05)
+        t1 = min(t1, out_len - 0.1)
+        if t1 - t0 < 0.6:
+            continue
+        rows += box_rows(t0, t1, lines, cy, lang)
+
+    sx, sy = W / rec_w, H / rec_h
+    circle = "m -40 0 b -40 -22 -22 -40 0 -40 b 22 -40 40 -22 40 0 b 40 22 22 40 0 40 b -22 40 -40 22 -40 0"
+    for e in events:
+        if e["k"] != "tap":
+            continue
+        t = tf(e["u"])
+        if t < 0 or t > out_len:
+            continue
+        x = e["x"] * dpr * sx
+        y = e["y"] * dpr * sy
+        rows.append(f"Dialogue: 2,{ass_time(t)},{ass_time(t + 0.55)},Tap,,0,0,0,,"
+                    f"{{\\an5\\pos({x:.0f},{y:.0f})\\fad(60,300)\\t(0,550,\\fscx135\\fscy135)\\p1}}{circle}")
+    path.write_text(ass_head(fname) + "\n".join(rows) + "\n", encoding="utf-8-sig")
+
+
+def build_recap_ass(path: Path, lang: str, cap: dict) -> None:
+    """①~⑤ 정리 화면: 제목과 다섯 줄이 차례로 나타납니다."""
+    _, fname = cap_font(lang)
+    fpath, _ = cap_font(lang)
+    rows = []
+    title_size = 124
+    f_title = ImageFont.truetype(str(fpath), int(title_size * 0.72))
+    while f_title.getlength(cap["recap_title"]) > W - 120 and title_size > 72:
+        title_size -= 6
+        f_title = ImageFont.truetype(str(fpath), int(title_size * 0.72))
+    end = ass_time(RECAP_SEC + 1)
+    rows.append(f"Dialogue: 1,0:00:00.15,{end},Txt,,0,0,0,,"
+                f"{{\\an5\\pos({W // 2},470)\\fs{title_size}\\c&H46E0FD&\\fad(300,0)}}{ass_escape(cap['recap_title'])}")
+    disc = "m -52 0 b -52 -29 -29 -52 0 -52 b 29 -52 52 -29 52 0 b 52 29 29 52 0 52 b -29 52 -52 29 -52 0"
+    # 다섯 줄 모두 같은 크기: 가장 긴 줄이 들어가는 크기로
+    size = 96
+    while size > 56 and max(ImageFont.truetype(str(fpath), int(size * 0.72)).getlength(x)
+                            for x in cap["recap"]) > W - 400:
+        size -= 4
+    for i, text in enumerate(cap["recap"]):
+        y = 690 + i * 190
+        t0 = ass_time(0.5 + i * 0.38)
+        rows.append(f"Dialogue: 1,{t0},{end},Box,,0,0,0,,"
+                    f"{{\\an7\\pos(190,{y})\\1c&H46E0FD&\\1a&H00&\\bord0\\shad0\\fad(250,0)\\p1}}{disc}")
+        rows.append(f"Dialogue: 2,{t0},{end},Txt,,0,0,0,,"
+                    f"{{\\an5\\pos(190,{y})\\fs84\\c&H272828&\\bord0\\fad(250,0)}}{i + 1}")
+        rows.append(f"Dialogue: 2,{t0},{end},Txt,,0,0,0,,"
+                    f"{{\\an4\\pos(285,{y})\\fs{size}\\fad(250,0)}}{ass_escape(text)}")
+    path.write_text(ass_head(fname) + "\n".join(rows) + "\n", encoding="utf-8-sig")
+
+
+def make_recap_bg(frame: Path, path: Path) -> None:
+    img = Image.open(frame).convert("RGB").resize((W, H), Image.LANCZOS)
+    img = img.filter(ImageFilter.GaussianBlur(22))
+    dark = Image.new("RGB", (W, H), (0, 0, 0))
+    Image.blend(img, dark, 0.62).save(path)
+
+
+def make_endcard(path: Path, lang: str, cap: dict) -> None:
+    """다운로드 방법 화면: 아이콘, 앱 이름, 'Google Play에서 검색' + 검색창, 무료 다운로드, 안내 문구."""
+    img = Image.new("RGB", (W, H), BRAND_YELLOW)
+    d = ImageDraw.Draw(img)
+    fpath, _ = cap_font(lang)
+    name = cap["app_name"]
+    name_font = APP_FONT_KO if (lang == "ko" and APP_FONT_KO.exists()) else fpath
+    icon_src = PROJECT / "5_store_assets" / "play_store_icon_512.png"
+    top = 250
+    if icon_src.exists():
+        s = 400
+        icon = Image.open(icon_src).convert("RGBA").resize((s, s), Image.LANCZOS)
+        mask = Image.new("L", icon.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, s, s), radius=90, fill=255)
+        x = (W - s) // 2
+        sh = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(sh).rounded_rectangle((x + 8, top + 18, x + s + 8, top + s + 18), radius=90, fill=120)
+        img.paste((150, 130, 20), (0, 0), sh.filter(ImageFilter.GaussianBlur(20)))
+        img.paste(icon, (x, top), mask)
+    d.text((W / 2, top + 450), name, font=ImageFont.truetype(str(name_font), 108), fill=DARK, anchor="mt")
+    # Google Play 에서 검색
+    d.text((W / 2, 900), cap["dl1"], font=ImageFont.truetype(str(fpath), 54), fill=DARK, anchor="mt")
+    # 검색창 모양
+    bx0, by0, bx1, by1 = 110, 1000, W - 110, 1150
+    sh = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(sh).rounded_rectangle((bx0 + 4, by0 + 10, bx1 + 4, by1 + 10), radius=75, fill=90)
+    img.paste((170, 150, 30), (0, 0), sh.filter(ImageFilter.GaussianBlur(12)))
+    d.rounded_rectangle((bx0, by0, bx1, by1), radius=75, fill=(255, 255, 255))
+    cx, cy = bx0 + 85, (by0 + by1) // 2
+    d.ellipse((cx - 26, cy - 30, cx + 18, cy + 14), outline=(95, 99, 104), width=7)
+    d.line((cx + 12, cy + 8, cx + 34, cy + 30), fill=(95, 99, 104), width=9)
+    d.text((bx0 + 150, cy), name, font=ImageFont.truetype(str(fpath), 60), fill=(32, 33, 36), anchor="lm")
+    # 무료 다운로드 버튼
+    f_btn = ImageFont.truetype(str(fpath), 56)
+    tw = f_btn.getlength(cap["dl2"])
+    pw = max(560, int(tw + 160))
+    d.rounded_rectangle(((W - pw) // 2, 1250, (W + pw) // 2, 1380), radius=65, fill=(20, 20, 20))
+    d.text((W / 2, 1315), cap["dl2"], font=f_btn, fill=(255, 255, 255), anchor="mm")
+    # 안내 문구
+    f_small = ImageFont.truetype(str(fpath), 36)
+    y = 1560
+    for ln in wrap(cap["disclaimer"], f_small, 920, lang == "ja"):
+        d.text((W / 2, y), ln, font=f_small, fill=(70, 65, 40), anchor="mt")
+        y += 54
+    img.save(path)
+
+
+# ---------------------------------------------------------------- 배경음악
+def pick_bgm(seed: int, need_sec: float, avoid: set[str]) -> dict | None:
+    """바탕화면 '쇼츠 만들기'(blog-auto-post) 의 BGM 폴더에서, 그 프로그램이 검사해 통과시킨 곡만 고릅니다."""
+    folder = Path(CONFIG.get("bgm_folder", "")).expanduser()
+    if not folder.is_dir():
+        return None
+    check = folder / "bgm_check.json"
+    items: list[dict] = []
+    if check.exists():
+        data = json.loads(check.read_text(encoding="utf-8"))
+        for v in data.values():
+            if (isinstance(v, dict) and v.get("approved") and float(v.get("usable_sec", 0)) >= need_sec + 1
+                    and (folder / v["file"]).exists()):
+                items.append(v)
+    if not items:
+        return None
+    items.sort(key=lambda v: v["file"])
+    fresh = [v for v in items if v["file"] not in avoid] or items
+    v = random.Random(seed).choice(fresh)
+    return {"path": str(folder / v["file"]), "file": v["file"], "title": v.get("title", ""),
+            "artist": v.get("artist", ""), "start": float(v.get("start_sec", 0.0))}
+
+
+# ---------------------------------------------------------------- 합성
+def compose(tools: dict[str, str], lang: str, wdir: Path, out: Path, cap: dict, bgm: dict | None) -> dict:
     data = json.loads((wdir / "events.json").read_text(encoding="utf-8"))
-    events = data["events"]
-    segs = data.get("segs") or [{"file": "raw.mp4", "t0": data["t0"]}]  # 예전 기록과도 호환
+    events, segs = data["events"], data["segs"]
     meta = next(e for e in events if e["k"] == "meta")
     by = {e["k"]: e for e in events}
-    if "hook" not in by:
-        sys.exit(f"[중단] [{lang}] 시연 기록이 불완전합니다 (events.json)")
+    if "open" not in by or not segs:
+        raise RuntimeError(f"[{lang}] 시연 기록이 불완전합니다 (events.json)")
     for sg in segs:
         sg["w"], sg["h"], sg["len"] = probe(tools, wdir / sg["file"])
         sg["t1"] = sg["t0"] + sg["len"] * 1000
     rec_w, rec_h = segs[0]["w"], segs[0]["h"]
 
-    start = by["hook"]["u"] - 400
-    stop = min(by["end"]["u"] + 300 if "end" in by else segs[-1]["t1"], segs[-1]["t1"])
+    start = by["open"]["u"] - 300
+    stop = min(by["end"]["u"] + 200 if "end" in by else segs[-1]["t1"], segs[-1]["t1"])
     keep = plan_cuts(events, start, stop)
-    # 보여 줄 구간을 녹화 조각별로 나눕니다 (조각 사이 0.x초 빈틈은 건너뜀)
     pieces = []
     for a, b in keep:
         for i, sg in enumerate(segs):
@@ -535,45 +653,53 @@ def compose(tools: dict[str, str], lang: str, wdir: Path, out: Path, cap: dict, 
             if hi - lo > 30:
                 pieces.append((i, lo, hi))
     if not pieces:
-        sys.exit(f"[중단] [{lang}] 녹화 영상과 시연 기록의 시각이 맞지 않습니다.")
+        raise RuntimeError(f"[{lang}] 녹화 영상과 시연 기록의 시각이 맞지 않습니다.")
 
     def shown_before(u: float) -> float:
-        """기기 시각 u 이전에 영상에 실제로 들어간 길이(초)"""
         return sum(max(0.0, min(u, hi) - lo) for _, lo, hi in pieces) / 1000
 
+    outro = RECAP_SEC + END_SEC - 2 * XF
     app_len = shown_before(float("inf"))
     speed = 1.0
-    if app_len + END_SEC > TARGET_MAX:
-        speed = app_len / (TARGET_MAX - 2 - END_SEC)
-    elif app_len + END_SEC < TARGET_MIN:
-        speed = app_len / (TARGET_MIN + 2 - END_SEC)
+    if app_len + outro > TARGET_MAX - 1:
+        speed = app_len / (TARGET_MAX - 2 - outro)
+    elif app_len + outro < TARGET_MIN + 1:
+        speed = app_len / (TARGET_MIN + 2 - outro)
     if not 0.85 <= speed <= 1.3:
-        log(f"[{lang}] 경고: 길이를 맞추려면 속도 {speed:.2f}배가 필요해 0.85~1.3배로 제한합니다.")
+        log(f"[{lang}] 참고: 길이를 맞추려면 속도 {speed:.2f}배가 필요해 0.85~1.3배로 제한합니다.")
         speed = min(1.3, max(0.85, speed))
     out_len = app_len / speed
-    total = out_len + END_SEC - 0.5
+    total = out_len + outro
     tf = lambda u: shown_before(u) / speed  # noqa: E731
 
     build_ass(wdir / "captions.ass", lang, cap, events, tf, out_len, meta["dpr"], rec_w, rec_h)
-    make_background(wdir / "bg.png")
-    make_frame(wdir / "frame.png")
+    build_recap_ass(wdir / "recap.ass", lang, cap)
+    # 마지막 화면을 흐리게 해서 정리 화면 배경으로
+    li, _, lhi = pieces[-1]
+    last_t = max(0.0, min((lhi - segs[li]["t0"]) / 1000 - 0.2, segs[li]["len"] - 1.0))
+    subprocess.run([tools["ffmpeg"], "-y", "-loglevel", "error", "-ss", f"{last_t:.3f}", "-i", segs[li]["file"],
+                    "-frames:v", "1", "last.png"], cwd=wdir, creationflags=NO_WINDOW)
+    make_recap_bg(wdir / "last.png", wdir / "recap_bg.png")
     make_endcard(wdir / "endcard.png", lang, cap)
     fonts = wdir / "fonts"
-    fonts.mkdir(exist_ok=True)
-    shutil.copy(caption_font_for(lang)[0], fonts / caption_font_for(lang)[0].name)
+    if fonts.exists():
+        shutil.rmtree(fonts)
+    fonts.mkdir()
+    shutil.copy(cap_font(lang)[0], fonts / cap_font(lang)[0].name)
 
     n = len(segs)
     inputs = [x for sg in segs for x in ("-i", sg["file"])]
-    inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{out_len:.3f}", "-i", "bg.png",
-              "-loop", "1", "-framerate", str(FPS), "-t", f"{out_len:.3f}", "-i", "frame.png",
-              "-loop", "1", "-framerate", str(FPS), "-t", f"{END_SEC:.3f}", "-i", "endcard.png"]
+    inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{RECAP_SEC:.3f}", "-i", "recap_bg.png",
+               "-loop", "1", "-framerate", str(FPS), "-t", f"{END_SEC:.3f}", "-i", "endcard.png"]
     if bgm:
-        inputs += ["-stream_loop", "-1", "-i", str(bgm.resolve())]
-        audio = (f"[{n + 3}:a]atrim=duration={total:.3f},volume=0.55,"
-                 f"afade=t=in:d=0.6,afade=t=out:st={total - 2.5:.3f}:d=2.5[a]")
+        vol = float(CONFIG.get("bgm_volume", 0.32))
+        inputs += ["-i", bgm["path"]]
+        audio = (f"[{n + 2}:a]atrim=start={bgm['start']:.3f}:duration={total:.3f},asetpts=PTS-STARTPTS,"
+                 f"volume={vol},afade=t=in:d=0.8,afade=t=out:st={total - 2.5:.3f}:d=2.5,"
+                 f"aresample=48000,aformat=channel_layouts=stereo[a]")
     else:
         inputs += ["-f", "lavfi", "-t", f"{total:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
-        audio = f"[{n + 3}:a]anull[a]"
+        audio = f"[{n + 2}:a]anull[a]"
 
     cuts = []
     for j, (i, lo, hi) in enumerate(pieces):
@@ -583,91 +709,154 @@ def compose(tools: dict[str, str], lang: str, wdir: Path, out: Path, cap: dict, 
     joined = "".join(f"[p{j}]" for j in range(len(pieces)))
     graph = ";".join([
         *cuts,
-        f"{joined}concat=n={len(pieces)}:v=1:a=0,setpts=PTS/{speed:.5f},"
-        f"fps={FPS},scale={PHONE_W}:{PHONE_H}:flags=lanczos[app]",
-        f"[{n}:v]format=rgba[bg]",
-        f"[bg][app]overlay={PHONE_X}:{PHONE_Y}:shortest=1[v1]",
-        f"[v1][{n + 1}:v]overlay=0:0:shortest=1,ass=captions.ass:fontsdir=fonts,"
-        f"fps={FPS},format=yuv420p,settb=AVTB[main]",
-        f"[{n + 2}:v]fps={FPS},format=yuv420p,settb=AVTB[end]",
-        f"[main][end]xfade=transition=fade:duration=0.5:offset={out_len - 0.5:.3f}[v]",
+        f"{joined}concat=n={len(pieces)}:v=1:a=0,setpts=PTS/{speed:.5f},fps={FPS},"
+        f"scale={W}:{H}:flags=lanczos,setsar=1,ass=captions.ass:fontsdir=fonts,"
+        f"format=yuv420p,settb=AVTB[main]",
+        f"[{n}:v]fps={FPS},scale={W}:{H},setsar=1,ass=recap.ass:fontsdir=fonts,format=yuv420p,settb=AVTB[recap]",
+        f"[{n + 1}:v]fps={FPS},scale={W}:{H},setsar=1,format=yuv420p,settb=AVTB[end]",
+        f"[main][recap]xfade=transition=fade:duration={XF}:offset={out_len - XF:.3f}[m1]",
+        f"[m1][end]xfade=transition=fade:duration={XF}:offset={out_len + RECAP_SEC - 2 * XF:.3f}[v]",
         audio,
     ])
+    out.parent.mkdir(parents=True, exist_ok=True)
     cmd = [tools["ffmpeg"], "-y", "-hide_banner", "-loglevel", "error", *inputs,
            "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high",
            "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k",
            "-t", f"{total:.3f}", "-movflags", "+faststart", str(out.resolve())]
-    r = subprocess.run(cmd, cwd=wdir, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run(cmd, cwd=wdir, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       creationflags=NO_WINDOW)
     if r.returncode != 0:
-        sys.exit(f"[중단] [{lang}] 영상 합성 실패:\n{r.stderr[-2000:]}")
+        raise RuntimeError(f"[{lang}] 영상 합성 실패:\n{r.stderr[-2000:]}")
     log(f"[{lang}] 완성: {out.name} ({total:.1f}초" + (f", 속도 {speed:.2f}배" if speed != 1 else "") + ")")
-    return total
+
+    inc = by.get("incexDone", {})
+    return {"file": out.name, "seconds": round(total, 1), "speed": round(speed, 3), "seed": data.get("seed"),
+            "game": meta.get("game"),
+            "choices": {"include": inc.get("inc"), "exclude": inc.get("exc"),
+                        "filters": by.get("filtersDone", {}).get("count"), "extract": by.get("result", {}).get("n")},
+            "bgm": {k: bgm[k] for k in ("file", "title", "artist")} if bgm else None}
 
 
-# ---------------------------------------------------------------- 업로드 계획
-def write_plan(outdir: Path, made: dict[str, float]) -> None:
+# ---------------------------------------------------------------- 유튜브 제목·설명
+def youtube_text(lang: str, day: str, bgm: dict | None) -> dict:
     meta = json.loads((HERE / "youtube_meta.json").read_text(encoding="utf-8"))
-    names = {"ko": "한국어", "en": "영어", "ja": "일본어", "es": "스페인어", "fr": "프랑스어",
-             "de": "독일어", "pt": "포르투갈어(브라질)", "vi": "베트남어"}
-    md = ["# 로또대장 쇼츠 업로드 계획", "",
-          "- YouTube Studio → 만들기 → 동영상 업로드 → 파일 선택",
-          "- 1일차 4개는 바로 공개, 2일차 4개는 업로드할 때 **예약** 으로 다음 날 같은 시각을 지정하면 하루에 끝낼 수 있습니다.",
-          "- 공개 대상: **아니요, 아동용이 아닙니다** · 변경/합성 콘텐츠: **아니요** (실제 앱 화면 녹화)",
-          "- 동영상 언어와 제목·설명 언어를 해당 언어로 지정하세요.", ""]
-    for day in (1, 2):
-        md += [f"## {day}일차", ""]
-        for lang in ALL_LANGS:
-            m = meta.get(lang)
-            if not m or m["day"] != day or lang not in made:
-                continue
-            body = m["body"].replace("{play}", meta["play_url"])
-            md += [f"### {names[lang]} — `lottoleader_shorts_{lang}.mp4` ({made[lang]:.0f}초)", "",
-                   "**제목**", "```", m["title"], "```", "**설명**", "```", body, "", " ".join(m["tags"]), "```", ""]
-    (outdir / "업로드_계획.md").write_text("\n".join(md), encoding="utf-8")
+    m = meta[lang]
+    titles = m["titles"]
+    # 같은 그룹은 이틀에 한 번 만들어지므로, 만들 때마다 다음 제목으로 돌아갑니다.
+    title = titles[(date.fromisoformat(day).toordinal() // 2) % len(titles)]
+    music = ""
+    if bgm:
+        music = "\n" + meta["music_line"][lang].format(title=bgm["title"], artist=bgm["artist"])
+    body = m["body"].replace("{play}", meta["play_url"]).replace("{music}", music).rstrip()
+    body += "\n\n" + " ".join(m["tags"])
+    return {"title": title, "description": body, "tags": [t.lstrip("#") for t in m["tags"]]}
+
+
+def write_guide(folder: Path, info: dict) -> None:
+    md = [f"# 로또대장 쇼츠 — {info['date']} {info['group']}그룹", "",
+          "- 자동 업로드: 바탕화면 '로또리더 영상 만들기' → **유튜브에 올리기** (채널 로그인 필요)",
+          "- 직접 올릴 때: YouTube Studio → 만들기 → 동영상 업로드, 아래 제목·설명을 붙여 넣기",
+          "- 아동용 아님 · 변경/합성 콘텐츠 아님(실제 앱 화면 녹화)", ""]
+    for lang, v in info["videos"].items():
+        yt = v["youtube"]
+        md += [f"## {LANG_KO[lang]} — `{v['file']}` ({v['seconds']:.0f}초)", "",
+               "**제목**", "```", yt["title"], "```", "**설명**", "```", yt["description"], "```", ""]
+    (folder / "업로드_안내.md").write_text("\n".join(md), encoding="utf-8")
 
 
 # ---------------------------------------------------------------- main
 def main() -> None:
     ap = argparse.ArgumentParser(description="로또대장 홍보 쇼츠 자동 제작")
-    ap.add_argument("--langs", default=",".join(ALL_LANGS), help="쉼표로 구분 (기본: 8개 전부)")
-    ap.add_argument("--avd", default="Pixel_8", help="사용할 에뮬레이터 이름")
-    ap.add_argument("--bgm", type=Path, help="배경음악 파일 (선택)")
+    ap.add_argument("--group", default="auto", help="auto(오늘 차례) / A / B")
+    ap.add_argument("--langs", default="", help="쉼표로 구분 (지정하면 그룹 대신 이 언어만)")
+    ap.add_argument("--day", default=date.today().isoformat(), help="날짜 (기본 오늘)")
+    ap.add_argument("--upload", action="store_true", help="만든 뒤 유튜브에 올리기")
+    ap.add_argument("--privacy", default="", help="public / unlisted / private (기본: 설정 파일)")
     ap.add_argument("--compose-only", action="store_true", help="녹화 없이 work 폴더의 녹화로 다시 합성")
+    ap.add_argument("--keep-emulator", action="store_true", help="끝난 뒤 에뮬레이터를 끄지 않음")
+    ap.add_argument("--log", action="store_true", help="진행 기록을 로또리더영상\\_기록 폴더에 파일로 남김 (예약 실행용)")
     args = ap.parse_args()
+    if args.log or sys.stdout is None:   # 예약 작업(pythonw)으로 실행되면 화면이 없어 파일로 남깁니다
+        logdir = OUT_ROOT / "_기록"
+        logdir.mkdir(parents=True, exist_ok=True)
+        f = open(logdir / f"{datetime.now():%Y-%m-%d_%H%M}.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = f
 
-    langs = [l.strip() for l in args.langs.split(",") if l.strip()]
+    groups = CONFIG["groups"]
+    group = next_group() if args.group == "auto" else args.group.upper()
+    if group not in groups:
+        sys.exit(f"[중단] 없는 그룹: {group} (가능: {', '.join(groups)})")
+    langs = [l.strip() for l in args.langs.split(",") if l.strip()] or list(groups[group])
     bad = [l for l in langs if l not in ALL_LANGS]
     if bad:
-        sys.exit(f"[중단] 지원하지 않는 언어: {bad} (가능: {ALL_LANGS})")
-    if args.bgm and not args.bgm.exists():
-        sys.exit(f"[중단] 배경음악 파일이 없습니다: {args.bgm}")
+        sys.exit(f"[중단] 지원하지 않는 언어: {bad}")
 
+    OUT_ROOT.mkdir(parents=True, exist_ok=True)
+    if LOCK_FILE.exists() and time.time() - LOCK_FILE.stat().st_mtime < 3 * 3600:
+        sys.exit("[중단] 다른 영상 만들기가 진행 중입니다. (3시간 넘게 남아 있으면 _작업중.lock 을 지우세요)")
+    LOCK_FILE.write_text(str(os.getpid()), encoding="utf-8")
+
+    folder = group_folder(args.day, group)
+    log(f"=== {args.day} {group}그룹: {', '.join(LANG_KO[l] for l in langs)} ===")
+    log(f"저장 위치: {folder}")
     tools = find_tools()
     caps = json.loads((HERE / "captions.json").read_text(encoding="utf-8"))
-    outdir = OUT_ROOT / date.today().isoformat()
-    outdir.mkdir(parents=True, exist_ok=True)
+    info_path = folder / "영상정보.json"
+    info = json.loads(info_path.read_text(encoding="utf-8")) if info_path.exists() else \
+        {"date": args.day, "group": group, "videos": {}}
 
-    dev = Device(tools, args.avd)
-    made: dict[str, float] = {}
+    dev = Device(tools, CONFIG.get("avd", "Pixel_8"))
+    failed: list[str] = []
+    used_bgm: set[str] = {v["bgm"]["file"] for v in info["videos"].values() if v.get("bgm")}
     try:
         if not args.compose_only:
             dev.connect()
             dev.prepare_display()
         for lang in langs:
             wdir = WORK / lang
-            if not args.compose_only:
-                record_language(dev, lang, wdir)
-            elif not any(wdir.glob("raw*.mp4")):
-                log(f"[{lang}] 녹화가 없어 건너뜁니다.")
-                continue
-            made[lang] = compose(tools, lang, wdir, outdir / f"lottoleader_shorts_{lang}.mp4", caps[lang], args.bgm)
+            seed = seed_for(args.day, lang)
+            try:
+                if not args.compose_only:
+                    record_language(dev, lang, wdir, seed)
+                elif not (wdir / "events.json").exists():
+                    log(f"[{lang}] 녹화가 없어 건너뜁니다.")
+                    continue
+                bgm = pick_bgm(seed, TARGET_MAX + 2, used_bgm)
+                if bgm:
+                    used_bgm.add(bgm["file"])
+                else:
+                    log(f"[{lang}] 참고: 배경음악 폴더를 찾지 못해 음악 없이 만듭니다.")
+                v = compose(tools, lang, wdir, folder / f"lottoleader_{lang}.mp4", caps[lang], bgm)
+                v["youtube"] = youtube_text(lang, args.day, bgm)
+                info["videos"][lang] = v
+                folder.mkdir(parents=True, exist_ok=True)
+                info_path.write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+            except Exception as e:  # noqa: BLE001  한 언어가 실패해도 나머지는 계속
+                failed.append(lang)
+                log(f"[{lang}] 실패: {e}")
     finally:
         if not args.compose_only:
             dev.restore_display()
-    if made:
-        write_plan(outdir, made)
-        log(f"\n완료: {outdir}")
+            if CONFIG.get("close_emulator_after", True) and not args.keep_emulator:
+                dev.shutdown()
+        LOCK_FILE.unlink(missing_ok=True)
+
+    if info["videos"]:
+        write_guide(folder, info)
+        if not args.langs and not args.compose_only:
+            record_made(group, args.day, folder, sorted(info["videos"]))
+    log(f"\n완료: {folder}" + (f"  (실패: {', '.join(failed)})" if failed else ""))
+
+    if args.upload and info["videos"]:
+        import youtube_upload
+        st = youtube_upload.status()
+        if not (st["logged_in"] and st["channel"]):
+            log("유튜브 채널이 아직 연결되지 않아 올리지 않았어요 (관리 화면 '유튜브 연결').")
+        else:
+            youtube_upload.upload_folder(folder, args.privacy or None)
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

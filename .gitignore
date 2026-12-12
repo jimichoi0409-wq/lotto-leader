@@ -33,3 +33,4 @@ local.properties
 6_promo_video/output/
 6_promo_video/work_*.log
 6_promo_video/__pycache__/
+6_promo_video/.keys/

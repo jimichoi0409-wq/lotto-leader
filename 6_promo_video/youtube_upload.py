@@ -1,0 +1,296 @@
+"""로또대장 쇼츠 유튜브 자동 업로드 ('설교 원고 검토' 프로그램의 youtube_publish.py 방식을 따름).
+
+하는 일:
+  - 바탕화면\\로또리더영상\\<날짜>_<그룹>그룹\\ 의 영상들을 언어별 제목·설명·해시태그와 함께 YouTube Data API v3 로 올립니다.
+  - 올린 기록은 그 폴더의 uploads.json 에 언어마다 바로 남겨, 다시 실행해도 같은 언어를 두 번 올리지 않습니다.
+  - 올린 직후 실제 공개 상태를 다시 확인합니다. 감사(audit)를 받지 않은 Google Cloud 프로젝트에서 올린 영상은
+    유튜브가 '비공개'로 잠글 수 있어서, 그런 영상은 🔒 로 알려 줍니다 (유튜브 스튜디오에서 공개로 바꾸거나 감사 신청).
+  - 하루 업로드 한도에 걸리면 멈추고, 다음에 다시 실행하면 남은 언어만 올립니다.
+  - 로그인한 채널을 기억해 두고, 올리기 전에 같은 채널인지 확인합니다 (다른 채널로 잘못 올리는 것 방지).
+
+키·토큰: OAuth 클라이언트(LOTTO_OAUTH_CLIENT)와 로그인 토큰(LOTTO_YT_TOKEN)은 lotto_keystore(DPAPI)에만 둡니다.
+화면·로그에 값을 출력하지 않습니다.
+
+  python youtube_upload.py status                       # 설정 상태 (값은 보여 주지 않음)
+  python youtube_upload.py import-client <client_secret.json>   # 새로 만든 OAuth 클라이언트 가져오기
+  python youtube_upload.py import-sermon-client         # '설교 원고 검토'의 OAuth 클라이언트를 같이 쓰기
+  python youtube_upload.py login                        # 브라우저에서 로또대장 채널 계정으로 로그인
+  python youtube_upload.py upload [폴더] [--privacy public] [--dry-run]   # 폴더 생략 시 가장 최근 폴더
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import lotto_keystore as keystore  # noqa: E402
+
+CONFIG = json.loads((HERE / "promo_config.json").read_text(encoding="utf-8"))
+YT = CONFIG.get("youtube", {})
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+CLIENT_KEY, TOKEN_KEY = "LOTTO_OAUTH_CLIENT", "LOTTO_YT_TOKEN"
+CHANNEL_FILE = keystore.STORE / "channel.json"
+YT_LANG = {"ko": "ko", "en": "en", "ja": "ja", "es": "es", "fr": "fr", "de": "de", "pt": "pt-BR", "vi": "vi"}
+
+
+def log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+class QuotaExceeded(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- 설정·로그인
+def import_client(path: str) -> str:
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    kind = next(iter(d))
+    if kind != "installed":
+        raise SystemExit(f"'데스크톱 앱' 종류의 OAuth 클라이언트가 필요해요 (지금 파일: {kind})")
+    keystore.put(CLIENT_KEY, json.dumps(d))
+    return d[kind].get("project_id", "")
+
+
+def import_sermon_client() -> str:
+    """'설교 원고 검토' 보관함의 OAuth 클라이언트를 복사합니다 (같은 PC·같은 Windows 사용자만 가능)."""
+    src = Path(YT.get("sermon_client_file", "")).expanduser()
+    raw = keystore.read_file(src)
+    if not raw:
+        raise SystemExit(f"설교 프로그램의 OAuth 클라이언트를 찾지 못했어요: {src}")
+    d = json.loads(raw)
+    keystore.put(CLIENT_KEY, json.dumps(d))
+    return next(iter(d.values())).get("project_id", "")
+
+
+def _client_config() -> dict | None:
+    v = keystore.get(CLIENT_KEY)
+    return json.loads(v) if v else None
+
+
+def _creds():
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+    raw = keystore.get(TOKEN_KEY)
+    if not raw:
+        return None
+    info = json.loads(raw)
+    c = Credentials.from_authorized_user_info(info, info.get("scopes") or SCOPES)
+    if not c.valid and c.refresh_token:
+        try:
+            c.refresh(Request())
+        except Exception as e:  # noqa: BLE001
+            raise SystemExit("유튜브 로그인이 만료됐어요. '유튜브 채널 로그인'을 다시 눌러 주세요. "
+                             f"({type(e).__name__})") from None
+        keystore.put(TOKEN_KEY, c.to_json())
+    return c
+
+
+def _yt():
+    from googleapiclient.discovery import build
+    c = _creds()
+    if not c:
+        raise SystemExit("유튜브 채널 로그인이 필요해요 (python youtube_upload.py login)")
+    return build("youtube", "v3", credentials=c, cache_discovery=False)
+
+
+def my_channel(yt=None) -> dict | None:
+    yt = yt or _yt()
+    items = yt.channels().list(part="snippet", mine=True).execute().get("items", [])
+    if not items:
+        return None
+    sn = items[0]["snippet"]
+    return {"id": items[0]["id"], "title": sn["title"], "handle": sn.get("customUrl", "")}
+
+
+def saved_channel() -> dict | None:
+    if CHANNEL_FILE.exists():
+        return json.loads(CHANNEL_FILE.read_text(encoding="utf-8"))
+    return None
+
+
+def login() -> str:
+    from google_auth_oauthlib.flow import InstalledAppFlow
+    cfg = _client_config()
+    if not cfg:
+        raise SystemExit("OAuth 클라이언트를 먼저 가져와 주세요 (사용법.md '유튜브 연결' 참고)")
+    flow = InstalledAppFlow.from_client_config(cfg, SCOPES)
+    log("브라우저가 열리면 로또대장 유튜브 채널의 구글 계정으로 로그인하고, 채널을 고르라고 하면 로또대장 채널을 고르세요.")
+    c = flow.run_local_server(host="127.0.0.1", port=0, open_browser=True, prompt="select_account consent",
+                              authorization_prompt_message="", success_message="로그인됐어요. 이 창을 닫아도 돼요.")
+    keystore.put(TOKEN_KEY, c.to_json())
+    ch = my_channel()
+    if not ch:
+        raise SystemExit("이 계정에 유튜브 채널이 없어요. 채널을 만든 뒤 다시 로그인해 주세요.")
+    CHANNEL_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CHANNEL_FILE.write_text(json.dumps(ch, ensure_ascii=False), encoding="utf-8")
+    return f"{ch['title']} ({ch['handle'] or '핸들 없음'})"
+
+
+def status() -> dict:
+    cfg = None
+    try:
+        cfg = _client_config()
+    except Exception:  # noqa: BLE001
+        pass
+    ch = saved_channel()
+    return {"client": bool(cfg), "client_project": next(iter(cfg.values())).get("project_id") if cfg else None,
+            "logged_in": keystore.has(TOKEN_KEY), "channel": ch}
+
+
+# ---------------------------------------------------------------- 올리기
+def _clean(s: str) -> str:
+    return s.replace("<", "‹").replace(">", "›").strip()   # 유튜브는 제목·설명에 < > 를 받지 않는다
+
+
+def video_body(lang: str, yt_text: dict, privacy: str) -> dict:
+    tags, total = [], 0
+    for t in yt_text.get("tags", []):
+        if total + len(t) + 2 > 450:
+            break
+        tags.append(t)
+        total += len(t) + 2
+    return {
+        "snippet": {"title": _clean(yt_text["title"])[:100], "description": _clean(yt_text["description"])[:4900],
+                    "tags": tags, "categoryId": str(YT.get("category_id", "28")),
+                    "defaultLanguage": YT_LANG.get(lang, lang)},
+        "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False, "embeddable": True,
+                   "containsSyntheticMedia": False},
+    }
+
+
+def upload_one(yt, path: Path, body: dict, progress=lambda p: None) -> dict:
+    from googleapiclient.errors import HttpError
+    from googleapiclient.http import MediaFileUpload
+    media = MediaFileUpload(str(path), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
+    req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+    resp, tries, last = None, 0, -1
+    while resp is None:
+        try:
+            st, resp = req.next_chunk()
+            if st and int(st.progress() * 100) // 25 != last:
+                last = int(st.progress() * 100) // 25
+                progress(int(st.progress() * 100))
+        except HttpError as e:
+            reason = str(e)
+            if "quotaExceeded" in reason or "uploadLimitExceeded" in reason:
+                raise QuotaExceeded(reason[:200]) from e
+            if e.resp.status in (500, 502, 503, 504) and tries < 5:
+                tries += 1
+                time.sleep(2 ** tries)
+                continue
+            raise
+    vid = resp["id"]
+    time.sleep(3)
+    info = yt.videos().list(part="status", id=vid).execute().get("items", [{}])[0].get("status", {})
+    want = body["status"]["privacyStatus"]
+    actual = info.get("privacyStatus")
+    return {"videoId": vid, "privacy": actual, "locked": want in ("public", "unlisted") and actual == "private",
+            "at": datetime.now().isoformat(timespec="seconds"), "title": body["snippet"]["title"]}
+
+
+def latest_folder() -> Path | None:
+    sys.path.insert(0, str(HERE))
+    from make_shorts import OUT_ROOT
+    dirs = sorted([d for d in OUT_ROOT.glob("20??-??-??_*그룹") if (d / "영상정보.json").exists()])
+    return dirs[-1] if dirs else None
+
+
+def upload_folder(folder: Path | None, privacy: str | None = None, dry_run: bool = False) -> dict:
+    folder = folder or latest_folder()
+    if not folder or not (folder / "영상정보.json").exists():
+        raise SystemExit("올릴 영상 폴더를 찾지 못했어요.")
+    if not YT.get("enabled", True):
+        log("유튜브 업로드가 설정에서 꺼져 있어요 (promo_config.json youtube.enabled).")
+        return {}
+    privacy = privacy or YT.get("privacy", "public")
+    info = json.loads((folder / "영상정보.json").read_text(encoding="utf-8"))
+    up_path = folder / "uploads.json"
+    ups = json.loads(up_path.read_text(encoding="utf-8")) if up_path.exists() else {}
+    log(f"=== 유튜브 업로드: {folder.name} (공개 설정: {privacy}) ===")
+
+    todo = [(l, v) for l, v in info["videos"].items() if not (ups.get(l) or {}).get("videoId")]
+    for l in info["videos"]:
+        if (ups.get(l) or {}).get("videoId"):
+            log(f"[{l}] 이미 올림: https://youtube.com/shorts/{ups[l]['videoId']}")
+    if not todo:
+        log("새로 올릴 영상이 없어요.")
+        return ups
+    if dry_run:
+        for l, v in todo:
+            log(f"\n[{l}] {v['file']}\n" + json.dumps(video_body(l, v["youtube"], privacy), ensure_ascii=False, indent=1))
+        return ups
+
+    yt = _yt()
+    ch, saved = my_channel(yt), saved_channel()
+    if not ch:
+        raise SystemExit("로그인한 계정에 유튜브 채널이 없어요.")
+    if saved and saved["id"] != ch["id"]:
+        raise SystemExit(f"로그인한 채널({ch['title']})이 처음 연결한 채널({saved['title']})과 달라요. "
+                         "올리지 않았어요. 다시 로그인해 주세요.")
+    log(f"채널: {ch['title']}")
+    for lang, v in todo:
+        path = folder / v["file"]
+        if not path.exists():
+            log(f"[{lang}] 영상 파일이 없어 건너뜀: {path.name}")
+            continue
+        log(f"[{lang}] 올리는 중: {v['youtube']['title']}")
+        try:
+            res = upload_one(yt, path, video_body(lang, v["youtube"], privacy),
+                             progress=lambda p, l=lang: log(f"[{l}] {p}%"))
+        except QuotaExceeded:
+            ups.setdefault("_quota", []).append(datetime.now().isoformat(timespec="minutes"))
+            up_path.write_text(json.dumps(ups, ensure_ascii=False, indent=1), encoding="utf-8")
+            log("유튜브 하루 업로드 한도에 걸렸어요. 내일 다시 '유튜브에 올리기'를 누르면 남은 언어만 올려요.")
+            break
+        ups[lang] = res
+        up_path.write_text(json.dumps(ups, ensure_ascii=False, indent=1), encoding="utf-8")
+        mark = " 🔒 비공개로 잠김(아래 안내 참고)" if res["locked"] else ""
+        log(f"[{lang}] 완료: https://youtube.com/shorts/{res['videoId']} ({res['privacy']}){mark}")
+    if any((u or {}).get("locked") for k, u in ups.items() if not k.startswith("_")):
+        log("\n🔒 일부 영상이 '비공개'로 잠겼어요. 감사(audit)를 받지 않은 Google Cloud 프로젝트에서 API 로 올리면 "
+            "유튜브가 이렇게 잠급니다. 유튜브 스튜디오에서 공개로 바꾸거나, "
+            "https://support.google.com/youtube/contact/yt_api_form 에서 감사를 신청하세요.")
+    return ups
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="로또대장 쇼츠 유튜브 업로드")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status")
+    p = sub.add_parser("import-client")
+    p.add_argument("path")
+    sub.add_parser("import-sermon-client")
+    sub.add_parser("login")
+    sub.add_parser("logout")
+    p = sub.add_parser("upload")
+    p.add_argument("folder", nargs="?")
+    p.add_argument("--privacy", default="")
+    p.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+
+    if a.cmd == "status":
+        s = status()
+        log(f"OAuth 클라이언트: {'있음 (프로젝트 ' + str(s['client_project']) + ')' if s['client'] else '없음'}")
+        ch = s["channel"]
+        log(f"채널 로그인: {'됨 - ' + ch['title'] if s['logged_in'] and ch else '안 됨'}")
+    elif a.cmd == "import-client":
+        log(f"가져왔어요 (프로젝트: {import_client(a.path)}). 내려받은 원본 파일은 지워도 됩니다.")
+    elif a.cmd == "import-sermon-client":
+        log(f"설교 프로그램의 OAuth 클라이언트를 같이 쓰도록 복사했어요 (프로젝트: {import_sermon_client()}).")
+    elif a.cmd == "login":
+        log(f"로그인 완료: {login()}")
+    elif a.cmd == "logout":
+        keystore.delete(TOKEN_KEY)
+        CHANNEL_FILE.unlink(missing_ok=True)
+        log("로그아웃했어요 (이 PC 에 저장된 로그인 정보 삭제).")
+    elif a.cmd == "upload":
+        upload_folder(Path(a.folder) if a.folder else None, a.privacy or None, a.dry_run)
+
+
+if __name__ == "__main__":
+    main()

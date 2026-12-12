@@ -1,0 +1,23 @@
+{
+  "_안내": "로또대장 홍보 쇼츠 설정. 그룹은 하루에 하나씩 번갈아 만듭니다(A → B → A ...). 영상은 바탕화면의 output_folder 에 날짜_그룹 폴더로 저장됩니다.",
+  "groups": {
+    "A": ["ko", "en", "ja", "es"],
+    "B": ["fr", "de", "pt", "vi"]
+  },
+  "output_folder": "로또리더영상",
+  "bgm_folder": "~/Documents/blog-auto-post/BGM",
+  "bgm_volume": 0.32,
+  "length_sec": [100, 120],
+  "avd": "Pixel_8",
+  "close_emulator_after": true,
+  "youtube": {
+    "enabled": true,
+    "privacy": "public",
+    "category_id": "28",
+    "sermon_client_file": "~/Downloads/bibleleader-sermon-60s/app-changes/tools/sermon/.keys/GOOGLE_OAUTH_CLIENT.dpapi"
+  },
+  "tiktok": {
+    "enabled": false,
+    "_안내": "틱톡 채널을 만든 뒤 연결 예정 (지금은 꺼 둠)"
+  }
+}

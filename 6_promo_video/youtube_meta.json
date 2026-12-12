@@ -1,52 +1,86 @@
 {
-  "_안내": "언어별 YouTube 제목·설명·해시태그. day 는 업로드 날짜 묶음(1일차/2일차). 제목은 100자 이내.",
+  "_안내": "언어별 YouTube 제목·설명·해시태그. 제목은 날마다 돌아가며 하나씩 씁니다(같은 제목 반복 방지). 제목 100자, 설명 5000자 이내. {play}=Google Play 주소, {music}=배경음악 출처 한 줄(자동). 당첨 확률이 오른다는 표현은 쓰지 않습니다.",
   "play_url": "https://play.google.com/store/apps/details?id=com.lottoleader.app",
   "ko": {
-    "day": 1,
-    "title": "로또 번호, 24가지 필터로 골라 보세요 | 로또대장 #shorts",
-    "body": "로또대장은 원하는 조건을 골라 로또 번호 조합을 만드는 무료 번호 생성기입니다.\n\n• 최대 24가지 패턴 필터 — 켤 때마다 남은 조합 수를 바로 보여 줍니다\n• 최근 N회 많이·적게 나온 번호, 꼭 넣을 번호·뺄 번호 지정\n• 8개 국가 11개 복권 · 8개 언어 지원\n• 추출한 번호는 기록에 자동 저장\n\n▶ Google Play 무료 다운로드: {play}\n\n※ 모든 조합의 당첨 확률은 같으며, 필터는 재미와 참고용입니다. 복권 운영사와 관련 없는 독립 앱입니다.",
+    "titles": [
+      "로또 번호, 조건으로 골라 보세요 | 로또대장 #shorts",
+      "포함·제외 번호와 패턴 필터로 만드는 로또 번호 | 로또대장 #shorts",
+      "100초 만에 보는 로또 번호 생성기 사용법 | 로또대장 #shorts"
+    ],
+    "body": "로또대장은 원하는 조건을 골라 로또 번호 조합을 만드는 무료 번호 생성기입니다.\n\n① 8개 언어 선택\n② 8개 국가 11개 복권 선택\n③ 꼭 넣을 번호 · 뺄 번호 지정\n④ 패턴 제외 필터 — 적용할 때마다 남은 조합 수를 바로 보여 줍니다\n⑤ 원하는 개수만큼 번호 추출 · 보내기\n\n▶ Google Play 무료 다운로드: {play}\n\n※ 모든 조합의 당첨 확률은 같으며, 필터는 재미와 참고용입니다. 복권 운영사와 관련 없는 독립 앱입니다.\n{music}",
     "tags": ["#shorts", "#로또", "#로또번호", "#로또번호생성기", "#로또대장", "#lotto"]
   },
   "en": {
-    "day": 1,
-    "title": "Pick lottery numbers with 24 filters | Lotto Leader #shorts",
-    "body": "Lotto Leader is a free number generator that builds lottery combinations from the rules you choose.\n\n• Up to 24 pattern filters — see how many combinations are left after each one\n• Hot & cold numbers from recent draws, numbers to always include or exclude\n• 11 lotteries in 8 countries (Powerball, Mega Millions, Lotto 6/49 and more) · 8 languages\n• Every set is saved to your history\n\n▶ Free on Google Play: {play}\n\nEvery combination has the same chance of winning; the filters are for fun and reference only. This independent app is not affiliated with any lottery operator.",
-    "tags": ["#shorts", "#lottery", "#powerball", "#megamillions", "#lotterynumbers", "#lottoleader"]
+    "titles": [
+      "Pick lottery numbers your way | Lotto Leader #shorts",
+      "Include, exclude & filter your lottery numbers | Lotto Leader #shorts",
+      "Lottery number generator in 100 seconds | Lotto Leader #shorts"
+    ],
+    "body": "Lotto Leader is a free lottery number generator that builds combinations from the conditions you choose.\n\n1. 8 languages\n2. 11 lotteries in 8 countries (Powerball, Mega Millions, EuroMillions and more)\n3. Must-have and no-go numbers\n4. Pattern filters — see how many combinations are left after each one\n5. Generate as many sets as you like and share them\n\n▶ Free on Google Play: {play}\n\n* Every combination has the same odds. Filters are for fun and reference only. Independent app, not affiliated with any lottery operator.\n{music}",
+    "tags": ["#shorts", "#lottery", "#powerball", "#lotterynumbers", "#numbergenerator", "#LottoLeader"]
   },
   "ja": {
-    "day": 1,
-    "title": "24種類のフィルターで宝くじの番号を選ぶ | Lotto Leader #shorts",
-    "body": "Lotto Leader は、好きな条件を選んで宝くじの番号の組み合わせを作る無料の番号生成アプリです。\n\n• 最大24種類のパターンフィルター — オンにするたびに残りの組み合わせ数を表示\n• 直近の回でよく出た・出ていない番号、必ず入れる番号・外す番号の指定\n• 8か国・11種類の宝くじ（ロト6・ロト7 など）・8言語に対応\n• 抽出した番号は履歴に自動保存\n\n▶ Google Play で無料ダウンロード：{play}\n\n※どの組み合わせも当せん確率は同じです。フィルターは楽しみと参考のためのものです。宝くじの運営元とは関係のない独立したアプリです。",
-    "tags": ["#shorts", "#ロト6", "#ロト7", "#宝くじ", "#番号選び", "#lottoleader"]
+    "titles": [
+      "ロトの番号を条件で選ぼう | Lotto Leader #shorts",
+      "含める・除く数字とフィルターで作るロト6の番号 | Lotto Leader #shorts",
+      "100秒でわかるロト番号ジェネレーターの使い方 | Lotto Leader #shorts"
+    ],
+    "body": "Lotto Leader は、好きな条件を選んでロトの番号の組み合わせを作る無料の番号ジェネレーターです。\n\n① 8か国語に対応\n② 8か国・11種類のくじ（ロト6・ロト7など）\n③ 必ず入れる数字・外す数字を指定\n④ パターン除外フィルター — 適用するたびに残りの組み合わせ数を表示\n⑤ 好きな数だけ番号を生成して送信\n\n▶ Google Play で無料ダウンロード: {play}\n\n※ すべての組み合わせの当せん確率は同じです。フィルターは楽しみと参考用です。宝くじの運営元とは関係のない独立したアプリです。\n{music}",
+    "tags": ["#shorts", "#ロト6", "#ロト7", "#宝くじ", "#ロト", "#LottoLeader"]
   },
   "es": {
-    "day": 1,
-    "title": "Elige números de lotería con 24 filtros | Lotto Leader #shorts",
-    "body": "Lotto Leader es un generador de números gratuito que crea combinaciones de lotería según las reglas que elijas.\n\n• Hasta 24 filtros de patrones: ves cuántas combinaciones quedan tras cada uno\n• Números más y menos salidos, números para incluir o excluir siempre\n• 11 loterías de 8 países (EuroMillones, Eurojackpot y más) · 8 idiomas\n• Cada jugada se guarda en tu historial\n\n▶ Gratis en Google Play: {play}\n\nTodas las combinaciones tienen la misma probabilidad de ganar; los filtros son solo para diversión y referencia. App independiente, sin relación con ningún operador de lotería.",
-    "tags": ["#shorts", "#loteria", "#euromillones", "#eurojackpot", "#numerosdeloteria", "#lottoleader"]
+    "titles": [
+      "Elige tus números de lotería a tu manera | Lotto Leader #shorts",
+      "Incluye, excluye y filtra tus números | Lotto Leader #shorts",
+      "Generador de números de lotería en 100 segundos | Lotto Leader #shorts"
+    ],
+    "body": "Lotto Leader es un generador gratuito de números de lotería que crea combinaciones con las condiciones que tú eliges.\n\n1. 8 idiomas\n2. 11 loterías de 8 países (EuroMillones, Powerball y más)\n3. Números que quieres incluir y excluir\n4. Filtros de patrones: mira cuántas combinaciones quedan tras cada uno\n5. Genera las jugadas que quieras y compártelas\n\n▶ Gratis en Google Play: {play}\n\n* Todas las combinaciones tienen la misma probabilidad. Los filtros son solo para diversión y referencia. App independiente, sin relación con ningún operador de lotería.\n{music}",
+    "tags": ["#shorts", "#loteria", "#euromillones", "#numerosdeloteria", "#LottoLeader"]
   },
   "fr": {
-    "day": 2,
-    "title": "Choisissez vos numéros avec 24 filtres | Lotto Leader #shorts",
-    "body": "Lotto Leader est un générateur de numéros gratuit qui crée des combinaisons de loterie selon les règles que vous choisissez.\n\n• Jusqu'à 24 filtres de motifs : le nombre de combinaisons restantes s'affiche après chacun\n• Numéros les plus et moins sortis, numéros à toujours inclure ou exclure\n• 11 loteries dans 8 pays (Loto, EuroMillions et plus) · 8 langues\n• Chaque grille est enregistrée dans l'historique\n\n▶ Gratuit sur Google Play : {play}\n\nToutes les combinaisons ont la même chance de gagner ; les filtres servent uniquement au divertissement et à titre indicatif. Application indépendante, sans lien avec un opérateur de loterie.",
-    "tags": ["#shorts", "#loto", "#euromillions", "#numerosloto", "#loterie", "#lottoleader"]
+    "titles": [
+      "Choisissez vos numéros de loto à votre façon | Lotto Leader #shorts",
+      "Inclure, exclure et filtrer vos numéros | Lotto Leader #shorts",
+      "Générateur de numéros de loto en 100 secondes | Lotto Leader #shorts"
+    ],
+    "body": "Lotto Leader est un générateur gratuit de numéros de loterie qui crée des combinaisons selon vos critères.\n\n1. 8 langues\n2. 11 loteries dans 8 pays (Loto, EuroMillions et plus)\n3. Numéros à inclure et à exclure\n4. Filtres de motifs : voyez combien de combinaisons il reste après chacun\n5. Générez autant de grilles que vous voulez et partagez-les\n\n▶ Gratuit sur Google Play : {play}\n\n* Toutes les combinaisons ont la même probabilité. Les filtres servent au divertissement, à titre indicatif. Application indépendante, sans lien avec un opérateur de loterie.\n{music}",
+    "tags": ["#shorts", "#loto", "#euromillions", "#numerosloto", "#LottoLeader"]
   },
   "de": {
-    "day": 2,
-    "title": "Lottozahlen mit 24 Filtern auswählen | Lotto Leader #shorts",
-    "body": "Lotto Leader ist ein kostenloser Zahlengenerator, der Lotto-Kombinationen nach deinen eigenen Regeln erstellt.\n\n• Bis zu 24 Musterfilter – nach jedem Filter siehst du, wie viele Kombinationen übrig sind\n• Häufigste und seltenste Zahlen, Zahlen immer ein- oder ausschließen\n• 11 Lotterien in 8 Ländern (Eurojackpot, EuroMillions u. a.) · 8 Sprachen\n• Jeder Tipp wird im Verlauf gespeichert\n\n▶ Kostenlos bei Google Play: {play}\n\nJede Kombination hat die gleiche Gewinnchance; die Filter dienen nur zum Spaß und zur Orientierung. Unabhängige App ohne Verbindung zu einem Lotterieveranstalter.",
-    "tags": ["#shorts", "#lotto", "#eurojackpot", "#lottozahlen", "#euromillions", "#lottoleader"]
+    "titles": [
+      "Lottozahlen nach deinen Regeln wählen | Lotto Leader #shorts",
+      "Zahlen ein- und ausschließen, Musterfilter nutzen | Lotto Leader #shorts",
+      "Lottozahlen-Generator in 100 Sekunden | Lotto Leader #shorts"
+    ],
+    "body": "Lotto Leader ist ein kostenloser Lottozahlen-Generator, der Kombinationen nach deinen Bedingungen erstellt.\n\n1. 8 Sprachen\n2. 11 Lotterien in 8 Ländern (Eurojackpot, EuroMillions und mehr)\n3. Wunschzahlen und Tabuzahlen\n4. Musterfilter – nach jedem Filter siehst du, wie viele Kombinationen übrig sind\n5. Beliebig viele Tipps erzeugen und teilen\n\n▶ Kostenlos bei Google Play: {play}\n\n* Jede Kombination hat die gleiche Gewinnchance. Filter dienen nur Spaß und Orientierung. Unabhängige App ohne Verbindung zu einem Lotterieanbieter.\n{music}",
+    "tags": ["#shorts", "#lotto", "#eurojackpot", "#lottozahlen", "#LottoLeader"]
   },
   "pt": {
-    "day": 2,
-    "title": "Escolha números da loteria com 24 filtros | Lotto Leader #shorts",
-    "body": "O Lotto Leader é um gerador de números gratuito que cria combinações de loteria com as regras que você escolher.\n\n• Até 24 filtros de padrões — veja quantas combinações restam depois de cada um\n• Números que mais e menos saíram, números para incluir ou excluir sempre\n• 11 loterias de 8 países (Mega-Sena e mais) · 8 idiomas\n• Cada jogo fica salvo no histórico\n\n▶ Grátis no Google Play: {play}\n\nTodas as combinações têm a mesma chance de ganhar; os filtros são apenas para diversão e referência. App independente, sem relação com nenhum operador de loteria.",
-    "tags": ["#shorts", "#megasena", "#loteria", "#numerosdasorte", "#lottoleader"]
+    "titles": [
+      "Escolha seus números da loteria do seu jeito | Lotto Leader #shorts",
+      "Inclua, exclua e filtre seus números da Mega-Sena | Lotto Leader #shorts",
+      "Gerador de números da loteria em 100 segundos | Lotto Leader #shorts"
+    ],
+    "body": "Lotto Leader é um gerador gratuito de números de loteria que cria combinações com as condições que você escolhe.\n\n1. 8 idiomas\n2. 11 loterias de 8 países (Mega-Sena, Powerball e mais)\n3. Números para incluir e excluir\n4. Filtros de padrões: veja quantas combinações restam após cada um\n5. Gere quantos jogos quiser e compartilhe\n\n▶ Grátis no Google Play: {play}\n\n* Todas as combinações têm a mesma chance. Os filtros são apenas para diversão e referência. App independente, sem relação com operadoras de loteria.\n{music}",
+    "tags": ["#shorts", "#megasena", "#loteria", "#numerosdasorte", "#LottoLeader"]
   },
   "vi": {
-    "day": 2,
-    "title": "Chọn số xổ số với 24 bộ lọc | Lotto Leader #shorts",
-    "body": "Lotto Leader là ứng dụng tạo số miễn phí, giúp tạo các tổ hợp xổ số theo quy tắc bạn chọn.\n\n• Tối đa 24 bộ lọc mẫu số — xem ngay còn bao nhiêu tổ hợp sau mỗi bộ lọc\n• Số ra nhiều và ít nhất gần đây, chọn số luôn có hoặc loại bỏ\n• 11 loại xổ số ở 8 quốc gia (Mega 6/45 và nhiều hơn) · 8 ngôn ngữ\n• Mỗi lần tạo số đều được lưu vào lịch sử\n\n▶ Miễn phí trên Google Play: {play}\n\nMọi tổ hợp đều có cơ hội trúng như nhau; bộ lọc chỉ để giải trí và tham khảo. Ứng dụng độc lập, không liên quan đến đơn vị phát hành xổ số.",
-    "tags": ["#shorts", "#xoso", "#vietlott", "#mega645", "#lottoleader"]
+    "titles": [
+      "Chọn số xổ số theo cách của bạn | Lotto Leader #shorts",
+      "Chọn số, loại số và lọc mẫu cho Mega 6/45 | Lotto Leader #shorts",
+      "Cách dùng máy tạo số xổ số trong 100 giây | Lotto Leader #shorts"
+    ],
+    "body": "Lotto Leader là ứng dụng tạo số xổ số miễn phí, tạo tổ hợp theo điều kiện bạn chọn.\n\n1. Hỗ trợ 8 ngôn ngữ\n2. 11 loại xổ số ở 8 quốc gia (Mega 6/45, Powerball...)\n3. Chọn số muốn có và số muốn bỏ\n4. Bộ lọc mẫu: xem ngay còn bao nhiêu tổ hợp sau mỗi bộ lọc\n5. Tạo bao nhiêu bộ số tùy thích và chia sẻ\n\n▶ Tải miễn phí trên Google Play: {play}\n\n* Mọi tổ hợp đều có xác suất trúng như nhau. Bộ lọc chỉ để giải trí và tham khảo. Ứng dụng độc lập, không liên quan đến đơn vị phát hành xổ số.\n{music}",
+    "tags": ["#shorts", "#xoso", "#vietlott", "#mega645", "#LottoLeader"]
+  },
+  "music_line": {
+    "ko": "배경음악: {title} - {artist} (YouTube 오디오 보관함)",
+    "en": "Music: {title} - {artist} (YouTube Audio Library)",
+    "ja": "BGM: {title} - {artist} (YouTube オーディオ ライブラリ)",
+    "es": "Música: {title} - {artist} (Biblioteca de audio de YouTube)",
+    "fr": "Musique : {title} - {artist} (Bibliothèque audio YouTube)",
+    "de": "Musik: {title} - {artist} (YouTube Audio-Mediathek)",
+    "pt": "Música: {title} - {artist} (Biblioteca de áudio do YouTube)",
+    "vi": "Nhạc nền: {title} - {artist} (Thư viện âm thanh YouTube)"
   }
 }

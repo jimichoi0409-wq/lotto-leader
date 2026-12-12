@@ -3,9 +3,9 @@
   "games": {
     "kr645": {
       "file": "kr645.csv",
-      "count": 1253,
-      "latestDate": "2026-12-05",
-      "sha256": "fb2312f394c369295b17a1f910c22c134916491e904dea639f0e1c7b0694397c",
+      "count": 1254,
+      "latestDate": "2026-12-12",
+      "sha256": "0bef89981d295e26d70a53d669211cfcc7eb624ae3913347116badd88154d3bf",
       "revision": 0
     },
     "powerball": {
@@ -73,9 +73,9 @@
     },
     "vn_mega645": {
       "file": "vn_mega645.csv",
-      "count": 1599,
-      "latestDate": "2026-12-09",
-      "sha256": "9a802cd5e64f488294d79056ccc4f00a4aed51e196e8d5414dc4b5a84acc1399",
+      "count": 1600,
+      "latestDate": "2026-12-11",
+      "sha256": "78a469f4a4b2f9b911711e3214608b8f0e57f2ca1a49257943a9778b157ae78c",
       "revision": 0
     }
   }

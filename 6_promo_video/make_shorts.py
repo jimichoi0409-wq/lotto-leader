@@ -435,7 +435,7 @@ def box_rows(t0: float, t1: float, lines: list[str], cy: int, lang: str) -> list
 # ---------------------------------------------------------------- 합성 계획 (계산 대기 잘라내기)
 WAIT_KEEP_HEAD = 1.3  # "적용"을 누른 뒤 계산 중 화면을 보여 주는 시간(초)
 WAIT_KEEP_TAIL = 0.8  # 결과가 나오기 직전 남겨 두는 시간(초)
-RESULT_KEYS = {"filter", "filterAll", "filterUndo", "incexDone", "result"}
+RESULT_KEYS = {"filter", "filterAll", "filterBulk", "filterUndo", "incexDone", "result"}
 
 
 def plan_cuts(events: list[dict], start: float, stop: float) -> list[tuple[float, float]]:
@@ -568,18 +568,19 @@ def make_endcard(path: Path, lang: str, cap: dict) -> None:
     name = cap["app_name"]
     name_font = APP_FONT_KO if (lang == "ko" and APP_FONT_KO.exists()) else fpath
     icon_src = PROJECT / "5_store_assets" / "play_store_icon_512.png"
-    top = 250
+    # 아이콘(로고): 200px (2026-12-13 사용자 요청으로 400px 에서 50% 축소). 앱 이름 위치는 그대로.
+    s = 200
+    top = 650 - s - 40
     if icon_src.exists():
-        s = 400
         icon = Image.open(icon_src).convert("RGBA").resize((s, s), Image.LANCZOS)
         mask = Image.new("L", icon.size, 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, s, s), radius=90, fill=255)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, s, s), radius=45, fill=255)
         x = (W - s) // 2
         sh = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(sh).rounded_rectangle((x + 8, top + 18, x + s + 8, top + s + 18), radius=90, fill=120)
-        img.paste((150, 130, 20), (0, 0), sh.filter(ImageFilter.GaussianBlur(20)))
+        ImageDraw.Draw(sh).rounded_rectangle((x + 4, top + 9, x + s + 4, top + s + 9), radius=45, fill=120)
+        img.paste((150, 130, 20), (0, 0), sh.filter(ImageFilter.GaussianBlur(10)))
         img.paste(icon, (x, top), mask)
-    d.text((W / 2, top + 450), name, font=ImageFont.truetype(str(name_font), 108), fill=DARK, anchor="mt")
+    d.text((W / 2, 700), name, font=ImageFont.truetype(str(name_font), 108), fill=DARK, anchor="mt")
     # Google Play 에서 검색
     d.text((W / 2, 900), cap["dl1"], font=ImageFont.truetype(str(fpath), 54), fill=DARK, anchor="mt")
     # 검색창 모양
@@ -588,10 +589,12 @@ def make_endcard(path: Path, lang: str, cap: dict) -> None:
     ImageDraw.Draw(sh).rounded_rectangle((bx0 + 4, by0 + 10, bx1 + 4, by1 + 10), radius=75, fill=90)
     img.paste((170, 150, 30), (0, 0), sh.filter(ImageFilter.GaussianBlur(12)))
     d.rounded_rectangle((bx0, by0, bx1, by1), radius=75, fill=(255, 255, 255))
+    # 돋보기는 왼쪽 그대로, 앱 이름만 검색창 가운데에
     cx, cy = bx0 + 85, (by0 + by1) // 2
     d.ellipse((cx - 26, cy - 30, cx + 18, cy + 14), outline=(95, 99, 104), width=7)
     d.line((cx + 12, cy + 8, cx + 34, cy + 30), fill=(95, 99, 104), width=9)
-    d.text((bx0 + 150, cy), name, font=ImageFont.truetype(str(fpath), 60), fill=(32, 33, 36), anchor="lm")
+    d.text(((bx0 + bx1) / 2, cy), name, font=ImageFont.truetype(str(fpath), 60),
+           fill=(32, 33, 36), anchor="mm")
     # 무료 다운로드 버튼
     f_btn = ImageFont.truetype(str(fpath), 56)
     tw = f_btn.getlength(cap["dl2"])

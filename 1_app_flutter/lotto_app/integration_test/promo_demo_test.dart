@@ -8,8 +8,8 @@
 //   ① 언어 선택 창을 열어 그 언어를 고름
 //   ② 복권 선택 창을 열어 그 나라 복권을 고름
 //   ③ 천천히 내려가 포함할 숫자 1개, 제외할 숫자 1~3개를 고르고 적용
-//   ④ 천천히 내려가 패턴 필터를 무작위로 하나씩 켜고 적용 (8~10개, 가끔 마지막에 전체 선택)
-//   ⑤ 추출 개수를 넣고 번호 추출 → 보내기(공유) 창
+//   ④ 천천히 내려가 패턴 필터 8개 ~ 전체 선택 (앞 8개는 하나씩 적용, 나머지는 한 번에)
+//   ⑤ 추출 개수(10·15·20·25 중 하나)를 넣고 번호 추출 → 보내기(공유) 창
 // 고르는 번호·필터·개수는 PROMO_SEED 로 정해져 날마다 다른 영상이 됩니다.
 //
 // 직접 실행 (보통은 make_shorts.py 가 대신 실행):
@@ -270,18 +270,20 @@ void main() {
       await hold(1500);
     }
 
-    // ---------------- ④ 패턴 필터를 무작위로 하나씩 ----------------
+    // ---------------- ④ 패턴 필터: 8개 ~ 전체 선택 (2026-12-13 사용자 지정) ----------------
+    // 앞의 8개는 하나씩 켜고 그때마다 '적용' (남은 조합이 줄어드는 모습).
+    // 8개보다 많이 고른 날은 나머지를 빠르게 켠 뒤 한 번에 '적용', 전체를 고른 날은 '전체 선택' 칸으로.
     final checkboxes = find.byType(Checkbox);
     evt('step', {'i': 4});
     await scrollTo(checkboxes.first, alignment: 0.0, ms: 1800); // 천천히 내려가기
     await hold(1500);
     final rows = checkboxes.evaluate().length - 1; // 0번은 "전체 선택"
     final order = List<int>.generate(rows, (i) => i + 1)..shuffle(rng);
-    final want = min(rows, 8 + rng.nextInt(3));
-    final picks = order.take(want).toList()..sort();
+    final want = rows <= 8 ? rows : 8 + rng.nextInt(rows - 8 + 1); // 8 ~ 전체
+    final oneByOne = order.take(min(want, 8)).toList()..sort();
     final startCount = remaining();
     var applied = 0;
-    for (final i in picks) {
+    for (final i in oneByOne) {
       final box = checkboxes.at(i);
       final before = remaining();
       await scrollTo(box, alignment: 0.35, ms: 650);
@@ -304,27 +306,58 @@ void main() {
       evt('filter', {'i': applied, 'from': before, 'to': after});
       await hold(500);
     }
-    if (rng.nextDouble() < 0.3) {
+    if (want >= rows && rows > 8) {
+      // 전체 선택
       final before = remaining();
+      await scrollTo(checkboxes.first, alignment: 0.0, ms: 400);
       await tap(checkboxes.first, 'checkAll');
-      await hold(700);
+      await hold(900);
       await tap(applyButton(pattern: true), 'apply');
       var after = await settle(minMs: 900);
       if (after < minKeep) {
         await tester.tapAt(tester.getCenter(checkboxes.first));
         await tester.tapAt(tester.getCenter(applyButton(pattern: true).first));
         after = await settle(minMs: 900);
+        applied = 0;
         evt('filterUndo', {'from': before, 'to': after});
       } else {
         applied = rows;
         evt('filterAll', {'from': before, 'to': after});
+      }
+    } else if (want > 8) {
+      // 나머지를 빠르게 켜고 한 번에 적용
+      final rest = order.skip(8).take(want - 8).toList()..sort();
+      final before = remaining();
+      for (final i in rest) {
+        await scrollTo(checkboxes.at(i), alignment: 0.45, ms: 300);
+        await tap(checkboxes.at(i), 'check');
+        await hold(150);
+      }
+      await scrollTo(checkboxes.first, alignment: 0.0, ms: 700);
+      await tap(applyButton(pattern: true), 'apply');
+      var after = await settle(minMs: 900);
+      if (after < minKeep) {
+        for (final i in rest) {
+          await scrollTo(checkboxes.at(i), alignment: 0.45, ms: 150);
+          await tester.tapAt(tester.getCenter(checkboxes.at(i)));
+        }
+        await scrollTo(checkboxes.first, alignment: 0.0, ms: 300);
+        await tester.tapAt(tester.getCenter(applyButton(pattern: true).first));
+        after = await settle(minMs: 900);
+        evt('filterUndo', {'from': before, 'to': after});
+      } else {
+        applied += rest.length;
+        evt('filterBulk', {'from': before, 'to': after, 'added': rest.length});
       }
     }
     evt('filtersDone', {'count': applied, 'from': startCount, 'n': remaining()});
     await hold(2600);
 
     // ---------------- ⑤ 추출 개수 → 번호 추출 → 보내기 ----------------
-    final extractN = 5 + rng.nextInt(6); // 5~10 게임 (무료 추출 한도 안)
+    // 추출 개수: 10·15·20·25 중 하나 (2026-12-13 사용자 지정). 촬영 모드는 광고가 꺼져 있어
+    // 무료 한도(10)를 넘어도 보상형 광고 제안 없이 그대로 추출됩니다.
+    const extractChoices = [10, 15, 20, 25];
+    final extractN = extractChoices[rng.nextInt(extractChoices.length)];
     evt('step', {'i': 5});
     await hold(2700);
     final countField = find.byWidgetPredicate(

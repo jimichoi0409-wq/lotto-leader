@@ -384,8 +384,8 @@ class TextEditor:
                 out.append(f"{name}: 제목이 100자를 넘어요")
             if "<" in m["body"] + c.get("description", "") or ">" in m["body"] + c.get("description", ""):
                 out.append(f"{name}: 유튜브는 설명에 < > 를 받지 않아요 (자동으로 ‹ › 로 바꿔 올립니다)")
-            if len(c.get("description", "")) > 5000:
-                out.append(f"{name}: 채널 설명이 5,000자를 넘어요")
+            if len(c.get("description", "")) > 1000:
+                out.append(f"{name}: 채널 설명이 1,000자를 넘어요 (유튜브 제한)")
             if len(m["tags"]) > 15:
                 out.append(f"{name}: 해시태그가 15개를 넘으면 유튜브가 모든 해시태그를 무시해요")
         return out

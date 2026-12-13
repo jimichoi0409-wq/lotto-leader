@@ -120,15 +120,15 @@ def saved_channel() -> dict | None:
     return None
 
 
-def login() -> str:
+def login(open_browser: bool = True) -> str:
     from google_auth_oauthlib.flow import InstalledAppFlow
     cfg = _client_config()
     if not cfg:
         raise SystemExit("OAuth 클라이언트를 먼저 가져와 주세요 (사용법.md '유튜브 연결' 참고)")
     flow = InstalledAppFlow.from_client_config(cfg, SCOPES)
     log("브라우저가 열리면 로또대장 유튜브 채널의 구글 계정으로 로그인하고, 채널을 고르라고 하면 로또대장 채널을 고르세요.")
-    c = flow.run_local_server(host="127.0.0.1", port=0, open_browser=True, prompt="select_account consent",
-                              authorization_prompt_message="", success_message="로그인됐어요. 이 창을 닫아도 돼요.")
+    c = flow.run_local_server(host="127.0.0.1", port=0, open_browser=open_browser, prompt="select_account consent",
+                              authorization_prompt_message="" if open_browser else "LOGIN_URL {url}", success_message="로그인됐어요. 이 창을 닫아도 돼요.")
     keystore.put(TOKEN_KEY, c.to_json())
     ch = my_channel()
     if not ch:
@@ -219,7 +219,7 @@ def channel_body(cur: dict, meta: dict) -> dict:
     default = meta.get("default_lang", "ko")
     langs = meta["languages"]
     ch = dict((cur.get("brandingSettings") or {}).get("channel") or {})
-    ch["description"] = _clean(langs[default]["description"])[:1000 * 5]
+    ch["description"] = _clean(langs[default]["description"])[:1000]
     if meta.get("keywords"):
         ch["keywords"] = meta["keywords"][:500]
     ch["defaultLanguage"] = YT_LANG.get(default, default)
@@ -228,7 +228,7 @@ def channel_body(cur: dict, meta: dict) -> dict:
     for l, v in langs.items():
         code = YT_LANG.get(l, l)
         loc[code] = {"title": (v.get("title") or title)[:100] if l != default else title,
-                     "description": _clean(v["description"])[:5000]}
+                     "description": _clean(v["description"])[:1000]}
     return {"id": cur["id"], "brandingSettings": {"channel": ch}, "localizations": loc}
 
 
@@ -246,7 +246,11 @@ def update_channel(dry_run: bool = False) -> None:
     if saved and saved["id"] != cur["id"]:
         raise SystemExit(f"로그인한 채널({cur['snippet']['title']})이 연결한 채널({saved['title']})과 달라요. 바꾸지 않았어요.")
     body = channel_body(cur, meta)
-    yt.channels().update(part="brandingSettings,localizations", body=body).execute()
+    # 유튜브는 brandingSettings 를 다른 part 와 함께 바꾸지 못해서 두 번에 나눠 보냅니다 (기본 언어 먼저).
+    yt.channels().update(part="brandingSettings",
+                         body={"id": body["id"], "brandingSettings": body["brandingSettings"]}).execute()
+    yt.channels().update(part="localizations",
+                         body={"id": body["id"], "localizations": body["localizations"]}).execute()
     names = ", ".join(sorted(body["localizations"]))
     log(f"채널 설명을 바꿨어요: {cur['snippet']['title']} — 기본 {meta.get('default_lang', 'ko')}, 언어별 번역 {names}")
     log("유튜브에 반영되기까지 몇 분 걸릴 수 있어요.")
@@ -326,7 +330,8 @@ def main() -> None:
     p = sub.add_parser("import-client")
     p.add_argument("path")
     sub.add_parser("import-sermon-client")
-    sub.add_parser("login")
+    p = sub.add_parser("login")
+    p.add_argument("--no-browser", action="store_true", help="브라우저를 열지 않고 로그인 주소만 표시")
     sub.add_parser("logout")
     p = sub.add_parser("upload")
     p.add_argument("folder", nargs="?")
@@ -346,7 +351,7 @@ def main() -> None:
     elif a.cmd == "import-sermon-client":
         log(f"설교 프로그램의 OAuth 클라이언트를 같이 쓰도록 복사했어요 (프로젝트: {import_sermon_client()}).")
     elif a.cmd == "login":
-        log(f"로그인 완료: {login()}")
+        log(f"로그인 완료: {login(not a.no_browser)}")
     elif a.cmd == "logout":
         keystore.delete(TOKEN_KEY)
         CHANNEL_FILE.unlink(missing_ok=True)

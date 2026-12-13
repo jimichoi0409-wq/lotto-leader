@@ -3,6 +3,7 @@
 - 오늘 차례인 그룹(A/B 번갈아)을 보여 주고, 버튼 하나로 4개 언어 쇼츠를 만듭니다.
 - 만든 뒤 유튜브에 바로 올리거나, 나중에 '유튜브에 올리기'로 올릴 수 있습니다.
 - 유튜브 연결(처음 한 번): OAuth 클라이언트 가져오기 → 채널 로그인.
+- 언어별 채널 설명·영상 제목·설명·해시태그를 편집하고, 채널 설명을 8개 언어로 채널에 반영합니다.
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ class App:
         self.proc: subprocess.Popen | None = None
         self.q: queue.Queue[str] = queue.Queue()
         root.title("로또리더 영상 만들기")
-        root.geometry("780x780")
+        root.geometry("780x860")
         root.minsize(680, 600)
         try:
             root.iconbitmap(str(HERE / "assets" / "lottoleader.ico"))
@@ -99,6 +100,17 @@ class App:
         ttk.Button(row, text="OAuth 파일 가져오기…", command=self.import_file).pack(side="left", padx=6)
         ttk.Button(row, text="유튜브 채널 로그인", command=self.login).pack(side="left")
 
+        # ---- 언어별 설명
+        db = ttk.LabelFrame(root, text=" 채널·영상 설명 (언어별) ")
+        db.pack(fill="x", padx=12, pady=4)
+        ttk.Label(db, text="8개 언어마다 채널 설명 · 영상 제목 · 영상 설명 · 해시태그를 따로 넣습니다.",
+                  foreground="#555").pack(anchor="w", padx=8, pady=(4, 2))
+        row = ttk.Frame(db)
+        row.pack(fill="x", padx=6, pady=(0, 6))
+        ttk.Button(row, text="✏ 설명·해시태그 편집…", command=self.edit_texts).pack(side="left")
+        self.ch_btn = ttk.Button(row, text="⬆ 채널 설명 올리기 (8개 언어)", command=self.push_channel)
+        self.ch_btn.pack(side="left", padx=6)
+
         # ---- 매일 자동 실행
         sb = ttk.LabelFrame(root, text=" 매일 자동 실행 ")
         sb.pack(fill="x", padx=12, pady=4)
@@ -151,6 +163,7 @@ class App:
             self.sched_state.set("예약 상태를 확인하지 못했어요")
         self.upload_chk.configure(state="normal" if ready else "disabled")
         self.up_btn.configure(state="normal" if ready and not self.proc else "disabled")
+        self.ch_btn.configure(state="normal" if ready and not self.proc else "disabled")
         if not ready:
             self.upload_after.set(False)
 
@@ -178,6 +191,7 @@ class App:
                                      encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
         self.run_btn.configure(state="disabled")
         self.up_btn.configure(state="disabled")
+        self.ch_btn.configure(state="disabled")
         self.stop_btn.configure(state="normal")
 
         def pump() -> None:
@@ -205,6 +219,15 @@ class App:
 
     def upload(self) -> None:
         self.run(["youtube_upload.py", "upload", "--privacy", PRIVACY[self.privacy.get()]], "유튜브에 올리기")
+
+    def push_channel(self) -> None:
+        if messagebox.askyesno("채널 설명 올리기",
+                               "channel_meta.json 의 언어별 채널 설명을 유튜브 채널에 반영합니다.\n"
+                               "(지금 채널 설명은 이 내용으로 바뀝니다)\n\n계속할까요?"):
+            self.run(["youtube_upload.py", "channel"], "채널 설명 올리기 (8개 언어)")
+
+    def edit_texts(self) -> None:
+        TextEditor(self.root, self.write)
 
     def login(self) -> None:
         self.run(["youtube_upload.py", "login"], "유튜브 채널 로그인 (브라우저가 열립니다)")
@@ -253,6 +276,157 @@ class App:
                            creationflags=NO_WINDOW)
             ms.LOCK_FILE.unlink(missing_ok=True)
         self.root.destroy()
+
+
+class TextEditor:
+    """언어별 채널 설명 · 영상 제목 3개 · 영상 설명 · 해시태그 편집 창."""
+
+    def __init__(self, parent: tk.Tk, say):
+        self.say = say
+        self.meta_path, self.ch_path = HERE / "youtube_meta.json", HERE / "channel_meta.json"
+        self.meta = json.loads(self.meta_path.read_text(encoding="utf-8"))
+        self.ch = json.loads(self.ch_path.read_text(encoding="utf-8"))
+        self.langs = list(ms.LANG_KO)
+        self.cur: str | None = None
+        w = self.win = tk.Toplevel(parent)
+        w.title("채널·영상 설명 편집 (언어별)")
+        w.geometry("820x860")
+        w.transient(parent)
+
+        top = ttk.Frame(w)
+        top.pack(fill="x", padx=12, pady=(10, 4))
+        ttk.Label(top, text="언어").pack(side="left")
+        self.lang = tk.StringVar()
+        cb = ttk.Combobox(top, textvariable=self.lang, state="readonly", width=16,
+                          values=[f"{ms.LANG_KO[l]} ({l})" for l in self.langs])
+        cb.pack(side="left", padx=6)
+        cb.bind("<<ComboboxSelected>>", lambda e: self.show(self.langs[cb.current()]))
+        ttk.Button(top, text="닫기", command=self.close).pack(side="right")
+        ttk.Button(top, text="💾 저장", command=self.save).pack(side="right", padx=6)
+        ttk.Button(top, text="영상 설명 미리보기", command=self.preview).pack(side="right")
+
+        cf = ttk.LabelFrame(w, text=" 채널 ")
+        cf.pack(fill="x", padx=12, pady=4)
+        r = ttk.Frame(cf)
+        r.pack(fill="x", padx=6, pady=(4, 0))
+        ttk.Label(r, text="채널 이름 (번역 언어에서 보이는 이름)").pack(side="left")
+        self.ch_title = tk.StringVar()
+        self.ch_title_e = ttk.Entry(r, textvariable=self.ch_title, width=40)
+        self.ch_title_e.pack(side="left", padx=6)
+        self.ch_desc = tk.Text(cf, height=10, wrap="word")
+        self.ch_desc.pack(fill="x", padx=6, pady=4)
+        r = ttk.Frame(cf)
+        r.pack(fill="x", padx=6, pady=(0, 6))
+        ttk.Label(r, text="채널 키워드 (모든 언어 공통)").pack(side="left")
+        self.keywords = tk.StringVar(value=self.ch.get("keywords", ""))
+        ttk.Entry(r, textvariable=self.keywords).pack(side="left", fill="x", expand=True, padx=6)
+
+        vf = ttk.LabelFrame(w, text=" 영상 (이 언어로 만든 쇼츠) ")
+        vf.pack(fill="both", expand=True, padx=12, pady=4)
+        ttk.Label(vf, text="제목 3개 — 만들 때마다 돌아가며 씁니다 (100자 이하)", foreground="#555").pack(
+            anchor="w", padx=6, pady=(4, 0))
+        self.titles = [tk.StringVar() for _ in range(3)]
+        for v in self.titles:
+            ttk.Entry(vf, textvariable=v).pack(fill="x", padx=6, pady=1)
+        ttk.Label(vf, text="설명 — {play} 는 Google Play 주소, {music} 는 배경음악 출처로 자동으로 바뀝니다. "
+                           "해시태그는 설명 맨 끝에 자동으로 붙습니다.",
+                  foreground="#555", wraplength=760).pack(anchor="w", padx=6, pady=(6, 0))
+        self.body = tk.Text(vf, height=11, wrap="word")
+        self.body.pack(fill="both", expand=True, padx=6, pady=4)
+        r = ttk.Frame(vf)
+        r.pack(fill="x", padx=6, pady=(0, 6))
+        ttk.Label(r, text="해시태그 (띄어쓰기로 구분)").pack(side="left")
+        self.tags = tk.StringVar()
+        ttk.Entry(r, textvariable=self.tags).pack(side="left", fill="x", expand=True, padx=6)
+
+        cb.current(0)
+        self.show(self.langs[0])
+        w.protocol("WM_DELETE_WINDOW", self.close)
+
+    def keep(self) -> None:
+        """지금 보이는 언어의 입력값을 메모리에 반영."""
+        l = self.cur
+        if not l:
+            return
+        c = self.ch["languages"].setdefault(l, {})
+        if l != self.ch.get("default_lang", "ko"):
+            c["title"] = self.ch_title.get().strip()
+        c["description"] = self.ch_desc.get("1.0", "end").rstrip()
+        m = self.meta[l]
+        m["titles"] = [v.get().strip() for v in self.titles if v.get().strip()] or m["titles"]
+        m["body"] = self.body.get("1.0", "end").rstrip()
+        tags = [t if t.startswith("#") else "#" + t for t in self.tags.get().split()]
+        m["tags"] = tags
+        self.ch["keywords"] = self.keywords.get().strip()
+
+    def show(self, lang: str) -> None:
+        self.keep()
+        self.cur = lang
+        c = self.ch["languages"].get(lang, {})
+        default = lang == self.ch.get("default_lang", "ko")
+        self.ch_title.set("(기본 언어 — 채널 이름은 유튜브 스튜디오에서 바꿉니다)" if default else c.get("title", ""))
+        self.ch_title_e.configure(state="disabled" if default else "normal")
+        self.ch_desc.delete("1.0", "end")
+        self.ch_desc.insert("1.0", c.get("description", ""))
+        m = self.meta[lang]
+        for i, v in enumerate(self.titles):
+            v.set(m["titles"][i] if i < len(m["titles"]) else "")
+        self.body.delete("1.0", "end")
+        self.body.insert("1.0", m["body"])
+        self.tags.set(" ".join(m["tags"]))
+
+    def problems(self) -> list[str]:
+        out = []
+        for l in self.langs:
+            m, c = self.meta[l], self.ch["languages"].get(l, {})
+            name = ms.LANG_KO[l]
+            if any(len(t) > 100 for t in m["titles"]):
+                out.append(f"{name}: 제목이 100자를 넘어요")
+            if "<" in m["body"] + c.get("description", "") or ">" in m["body"] + c.get("description", ""):
+                out.append(f"{name}: 유튜브는 설명에 < > 를 받지 않아요 (자동으로 ‹ › 로 바꿔 올립니다)")
+            if len(c.get("description", "")) > 5000:
+                out.append(f"{name}: 채널 설명이 5,000자를 넘어요")
+            if len(m["tags"]) > 15:
+                out.append(f"{name}: 해시태그가 15개를 넘으면 유튜브가 모든 해시태그를 무시해요")
+        return out
+
+    def save(self) -> bool:
+        self.keep()
+        bad = self.problems()
+        if bad and any("넘" in b for b in bad):
+            messagebox.showerror("저장 안 됨", "\n".join(bad), parent=self.win)
+            return False
+        self.meta_path.write_text(json.dumps(self.meta, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        self.ch_path.write_text(json.dumps(self.ch, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        self.say("설명·해시태그를 저장했어요. 영상 설명은 다음에 올리는 영상부터, 채널 설명은 '채널 설명 올리기'를 누르면 반영돼요.")
+        if bad:
+            messagebox.showinfo("저장했어요", "\n".join(bad), parent=self.win)
+        return True
+
+    def preview(self) -> None:
+        self.keep()
+        l = self.cur or "ko"
+        m = self.meta[l]
+        music = "\n" + self.meta["music_line"][l].format(title="(곡 이름)", artist="(아티스트)")
+        body = m["body"].replace("{play}", self.meta["play_url"]).replace("{music}", music).rstrip()
+        body += "\n\n" + " ".join(m["tags"])
+        pv = tk.Toplevel(self.win)
+        pv.title(f"영상 설명 미리보기 — {ms.LANG_KO[l]}")
+        pv.geometry("620x560")
+        t = tk.Text(pv, wrap="word")
+        t.pack(fill="both", expand=True, padx=8, pady=8)
+        t.insert("1.0", f"[제목 예] {m['titles'][0]}\n\n{body}")
+        t.configure(state="disabled")
+
+    def close(self) -> None:
+        self.keep()
+        saved_meta = json.loads(self.meta_path.read_text(encoding="utf-8"))
+        saved_ch = json.loads(self.ch_path.read_text(encoding="utf-8"))
+        if (saved_meta != self.meta or saved_ch != self.ch) and messagebox.askyesno(
+                "저장", "고친 내용을 저장할까요?", parent=self.win):
+            if not self.save():
+                return
+        self.win.destroy()
 
 
 if __name__ == "__main__":

@@ -16,6 +16,10 @@
   python youtube_upload.py import-sermon-client         # '설교 원고 검토'의 OAuth 클라이언트를 같이 쓰기
   python youtube_upload.py login                        # 브라우저에서 로또대장 채널 계정으로 로그인
   python youtube_upload.py upload [폴더] [--privacy public] [--dry-run]   # 폴더 생략 시 가장 최근 폴더
+  python youtube_upload.py channel [--dry-run]         # channel_meta.json 의 언어별 채널 설명을 채널에 반영
+
+영상 제목·설명·해시태그는 올리는 순간의 youtube_meta.json 으로 다시 만듭니다
+(관리 화면 '설명·해시태그 편집'에서 고친 내용이 이미 만든 영상에도 적용됨).
 """
 from __future__ import annotations
 
@@ -32,7 +36,8 @@ import lotto_keystore as keystore  # noqa: E402
 
 CONFIG = json.loads((HERE / "promo_config.json").read_text(encoding="utf-8"))
 YT = CONFIG.get("youtube", {})
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+# youtube.upload: 영상 올리기, youtube: 채널 설명(언어별 번역) 바꾸기·채널 확인
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube"]
 CLIENT_KEY, TOKEN_KEY = "LOTTO_OAUTH_CLIENT", "LOTTO_YT_TOKEN"
 CHANNEL_FILE = keystore.STORE / "channel.json"
 YT_LANG = {"ko": "ko", "en": "en", "ja": "ja", "es": "es", "fr": "fr", "de": "de", "pt": "pt-BR", "vi": "vi"}
@@ -80,6 +85,8 @@ def _creds():
         return None
     info = json.loads(raw)
     c = Credentials.from_authorized_user_info(info, info.get("scopes") or SCOPES)
+    if not set(SCOPES) <= set(c.scopes or []):
+        raise SystemExit("채널 설명 기능이 추가돼 권한이 바뀌었어요. '유튜브 채널 로그인'을 한 번 더 눌러 주세요.")
     if not c.valid and c.refresh_token:
         try:
             c.refresh(Request())
@@ -193,6 +200,58 @@ def upload_one(yt, path: Path, body: dict, progress=lambda p: None) -> dict:
             "at": datetime.now().isoformat(timespec="seconds"), "title": body["snippet"]["title"]}
 
 
+def fresh_text(lang: str, info: dict, v: dict) -> dict:
+    """지금의 youtube_meta.json 으로 제목·설명·해시태그를 다시 만듭니다 (실패하면 만들 때 저장한 문구)."""
+    try:
+        from make_shorts import youtube_text
+        return youtube_text(lang, info["date"], v.get("bgm"))
+    except Exception:  # noqa: BLE001
+        return v["youtube"]
+
+
+# ---------------------------------------------------------------- 채널 설명
+def channel_meta() -> dict:
+    return json.loads((HERE / "channel_meta.json").read_text(encoding="utf-8"))
+
+
+def channel_body(cur: dict, meta: dict) -> dict:
+    """현재 채널 정보(cur)에 언어별 설명을 얹은 channels.update 요청 본문."""
+    default = meta.get("default_lang", "ko")
+    langs = meta["languages"]
+    ch = dict((cur.get("brandingSettings") or {}).get("channel") or {})
+    ch["description"] = _clean(langs[default]["description"])[:1000 * 5]
+    if meta.get("keywords"):
+        ch["keywords"] = meta["keywords"][:500]
+    ch["defaultLanguage"] = YT_LANG.get(default, default)
+    title = cur.get("snippet", {}).get("title", "")
+    loc = {}
+    for l, v in langs.items():
+        code = YT_LANG.get(l, l)
+        loc[code] = {"title": (v.get("title") or title)[:100] if l != default else title,
+                     "description": _clean(v["description"])[:5000]}
+    return {"id": cur["id"], "brandingSettings": {"channel": ch}, "localizations": loc}
+
+
+def update_channel(dry_run: bool = False) -> None:
+    meta = channel_meta()
+    if dry_run:
+        fake = {"id": "(채널 ID)", "snippet": {"title": "(지금 채널 이름)"}, "brandingSettings": {"channel": {}}}
+        log(json.dumps(channel_body(fake, meta), ensure_ascii=False, indent=1))
+        return
+    yt = _yt()
+    items = yt.channels().list(part="snippet,brandingSettings,localizations", mine=True).execute().get("items", [])
+    if not items:
+        raise SystemExit("로그인한 계정에 유튜브 채널이 없어요.")
+    cur, saved = items[0], saved_channel()
+    if saved and saved["id"] != cur["id"]:
+        raise SystemExit(f"로그인한 채널({cur['snippet']['title']})이 연결한 채널({saved['title']})과 달라요. 바꾸지 않았어요.")
+    body = channel_body(cur, meta)
+    yt.channels().update(part="brandingSettings,localizations", body=body).execute()
+    names = ", ".join(sorted(body["localizations"]))
+    log(f"채널 설명을 바꿨어요: {cur['snippet']['title']} — 기본 {meta.get('default_lang', 'ko')}, 언어별 번역 {names}")
+    log("유튜브에 반영되기까지 몇 분 걸릴 수 있어요.")
+
+
 def latest_folder() -> Path | None:
     sys.path.insert(0, str(HERE))
     from make_shorts import OUT_ROOT
@@ -214,6 +273,8 @@ def upload_folder(folder: Path | None, privacy: str | None = None, dry_run: bool
     log(f"=== 유튜브 업로드: {folder.name} (공개 설정: {privacy}) ===")
 
     todo = [(l, v) for l, v in info["videos"].items() if not (ups.get(l) or {}).get("videoId")]
+    for l, v in todo:
+        v["youtube"] = fresh_text(l, info, v)
     for l in info["videos"]:
         if (ups.get(l) or {}).get("videoId"):
             log(f"[{l}] 이미 올림: https://youtube.com/shorts/{ups[l]['videoId']}")
@@ -271,6 +332,8 @@ def main() -> None:
     p.add_argument("folder", nargs="?")
     p.add_argument("--privacy", default="")
     p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("channel")
+    p.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
     if a.cmd == "status":
@@ -290,6 +353,8 @@ def main() -> None:
         log("로그아웃했어요 (이 PC 에 저장된 로그인 정보 삭제).")
     elif a.cmd == "upload":
         upload_folder(Path(a.folder) if a.folder else None, a.privacy or None, a.dry_run)
+    elif a.cmd == "channel":
+        update_channel(a.dry_run)
 
 
 if __name__ == "__main__":

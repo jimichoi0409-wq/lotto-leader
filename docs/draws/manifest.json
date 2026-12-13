@@ -10,9 +10,9 @@
     },
     "powerball": {
       "file": "powerball.csv",
-      "count": 1444,
-      "latestDate": "2026-12-09",
-      "sha256": "c44849821f84827d4744de4bd814d01d70cc2e176af1c26f16c58773f5705d8d",
+      "count": 1445,
+      "latestDate": "2026-12-12",
+      "sha256": "7cdffad8df613006be48346d6aaa830f3bbd246d1b6d3b758d89b31289bf525e",
       "revision": 0
     },
     "megamillions": {
@@ -66,9 +66,9 @@
     },
     "br_megasena": {
       "file": "br_megasena.csv",
-      "count": 3097,
-      "latestDate": "2026-12-10",
-      "sha256": "7d7fd3e98c27a24e521f838944903005bc2047bf99fed52366a3ee85e26c67a7",
+      "count": 3098,
+      "latestDate": "2026-12-13",
+      "sha256": "22d009f41ed31d013933554388f27cf768b389e9913cf36f44352132c7e0d867",
       "revision": 0
     },
     "vn_mega645": {

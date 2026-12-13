@@ -634,6 +634,38 @@ def pick_bgm(seed: int, need_sec: float, avoid: set[str]) -> dict | None:
 
 
 # ---------------------------------------------------------------- 합성
+def make_thumbnail(tools: dict[str, str], lang: str, wdir: Path, out: Path) -> Path:
+    """썸네일: 앱을 실행하면 처음 보이는 첫 페이지(홈) 화면 — 그 영상의 언어·복권으로 바뀐 직후, 설명 상자 없이.
+
+    녹화 원본에서 복권을 고른 뒤(gamePicked) 화면이 자리 잡은 순간을 1080x1920 JPG(2MB 이하)로 저장합니다.
+    """
+    data = json.loads((wdir / "events.json").read_text(encoding="utf-8"))
+    by = {e["k"]: e for e in data["events"]}
+    after = next((e for e in data["events"] if e["k"] == "step" and e.get("i") == 3), None)
+    if "gamePicked" in by:
+        u = by["gamePicked"]["u"] + 1500
+        if after:
+            u = min(u, after["u"] - 150)
+    else:
+        u = by["open"]["u"] + 1500
+    for sg in data["segs"]:
+        t = (u - sg["t0"]) / 1000
+        if t >= 0 and (wdir / sg["file"]).exists():
+            _, _, ln = probe(tools, wdir / sg["file"])
+            if t <= ln:
+                break
+    else:
+        raise RuntimeError(f"[{lang}] 썸네일로 쓸 장면을 녹화에서 찾지 못했습니다.")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    for q in (2, 4, 7):
+        subprocess.run([tools["ffmpeg"], "-y", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", str(wdir / sg["file"]),
+                        "-frames:v", "1", "-vf", "scale=1080:1920:flags=lanczos", "-q:v", str(q), str(out)],
+                       check=True)
+        if out.stat().st_size < 1_900_000:
+            break
+    return out
+
+
 def compose(tools: dict[str, str], lang: str, wdir: Path, out: Path, cap: dict, bgm: dict | None) -> dict:
     data = json.loads((wdir / "events.json").read_text(encoding="utf-8"))
     events, segs = data["events"], data["segs"]
@@ -777,6 +809,8 @@ def main() -> None:
     ap.add_argument("--upload", action="store_true", help="만든 뒤 유튜브에 올리기")
     ap.add_argument("--privacy", default="", help="public / unlisted / private (기본: 설정 파일)")
     ap.add_argument("--compose-only", action="store_true", help="녹화 없이 work 폴더의 녹화로 다시 합성")
+    ap.add_argument("--thumbs-only", action="store_true",
+                    help="녹화·합성 없이 그 날짜·그룹 폴더의 썸네일만 다시 만듦 (work 폴더의 녹화 사용)")
     ap.add_argument("--keep-emulator", action="store_true", help="끝난 뒤 에뮬레이터를 끄지 않음")
     ap.add_argument("--log", action="store_true", help="진행 기록을 로또리더영상\\_기록 폴더에 파일로 남김 (예약 실행용)")
     args = ap.parse_args()
@@ -796,6 +830,22 @@ def main() -> None:
         sys.exit(f"[중단] 지원하지 않는 언어: {bad}")
 
     OUT_ROOT.mkdir(parents=True, exist_ok=True)
+    if args.thumbs_only:
+        folder = group_folder(args.day, group)
+        info_path = folder / "영상정보.json"
+        if not info_path.exists():
+            sys.exit(f"[중단] 영상 폴더가 없습니다: {folder}")
+        info = json.loads(info_path.read_text(encoding="utf-8"))
+        tools = find_tools()
+        for lang in langs:
+            if lang not in info["videos"] or not (WORK / lang / "events.json").exists():
+                log(f"[{lang}] 영상 또는 녹화가 없어 건너뜁니다.")
+                continue
+            th = make_thumbnail(tools, lang, WORK / lang, folder / f"lottoleader_{lang}_썸네일.jpg")
+            info["videos"][lang]["thumbnail"] = th.name
+            log(f"[{lang}] 썸네일: {th.name} ({th.stat().st_size // 1024}KB)")
+        info_path.write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+        return
     if LOCK_FILE.exists() and time.time() - LOCK_FILE.stat().st_mtime < 3 * 3600:
         sys.exit("[중단] 다른 영상 만들기가 진행 중입니다. (3시간 넘게 남아 있으면 _작업중.lock 을 지우세요)")
     LOCK_FILE.write_text(str(os.getpid()), encoding="utf-8")
@@ -832,6 +882,10 @@ def main() -> None:
                     log(f"[{lang}] 참고: 배경음악 폴더를 찾지 못해 음악 없이 만듭니다.")
                 v = compose(tools, lang, wdir, folder / f"lottoleader_{lang}.mp4", caps[lang], bgm)
                 v["youtube"] = youtube_text(lang, args.day, bgm)
+                try:
+                    v["thumbnail"] = make_thumbnail(tools, lang, wdir, folder / f"lottoleader_{lang}_썸네일.jpg").name
+                except Exception as e:  # noqa: BLE001  썸네일이 없어도 영상은 올림
+                    log(f"[{lang}] 참고: 썸네일을 만들지 못했습니다 ({e})")
                 info["videos"][lang] = v
                 folder.mkdir(parents=True, exist_ok=True)
                 info_path.write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")

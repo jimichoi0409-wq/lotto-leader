@@ -4,6 +4,7 @@
 - 만든 뒤 유튜브에 바로 올리거나, 나중에 '유튜브에 올리기'로 올릴 수 있습니다.
 - 유튜브 연결(처음 한 번): OAuth 클라이언트 가져오기 → 채널 로그인.
 - 언어별 채널 설명·영상 제목·설명·해시태그를 편집하고, 채널 설명을 8개 언어로 채널에 반영합니다.
+- 썸네일: 영상마다 앱 첫 화면(그 언어·복권)으로 자동으로 만들어 올릴 때 적용합니다.
 """
 from __future__ import annotations
 
@@ -110,6 +111,11 @@ class App:
         ttk.Button(row, text="✏ 설명·해시태그 편집…", command=self.edit_texts).pack(side="left")
         self.ch_btn = ttk.Button(row, text="⬆ 채널 설명 올리기 (8개 언어)", command=self.push_channel)
         self.ch_btn.pack(side="left", padx=6)
+        self.sync_btn = ttk.Button(row, text="↻ 올린 영상 다시 맞추기", command=self.sync_uploaded)
+        self.sync_btn.pack(side="left")
+        ttk.Label(db, text="'다시 맞추기': 이미 올린 영상마다 그 언어의 제목·설명·해시태그·언어 설정과 썸네일(앱 첫 화면)을 "
+                           "다시 적용하고, 채널 설명도 다시 반영합니다.", foreground="#555", wraplength=740).pack(
+            anchor="w", padx=8, pady=(0, 6))
 
         # ---- 매일 자동 실행
         sb = ttk.LabelFrame(root, text=" 매일 자동 실행 ")
@@ -164,6 +170,7 @@ class App:
         self.upload_chk.configure(state="normal" if ready else "disabled")
         self.up_btn.configure(state="normal" if ready and not self.proc else "disabled")
         self.ch_btn.configure(state="normal" if ready and not self.proc else "disabled")
+        self.sync_btn.configure(state="normal" if ready and not self.proc else "disabled")
         if not ready:
             self.upload_after.set(False)
 
@@ -192,6 +199,7 @@ class App:
         self.run_btn.configure(state="disabled")
         self.up_btn.configure(state="disabled")
         self.ch_btn.configure(state="disabled")
+        self.sync_btn.configure(state="disabled")
         self.stop_btn.configure(state="normal")
 
         def pump() -> None:
@@ -225,6 +233,9 @@ class App:
                                "channel_meta.json 의 언어별 채널 설명을 유튜브 채널에 반영합니다.\n"
                                "(지금 채널 설명은 이 내용으로 바뀝니다)\n\n계속할까요?"):
             self.run(["youtube_upload.py", "channel"], "채널 설명 올리기 (8개 언어)")
+
+    def sync_uploaded(self) -> None:
+        self.run(["youtube_upload.py", "sync"], "올린 영상 다시 맞추기 (제목·설명·해시태그·언어·썸네일 + 채널 설명)")
 
     def edit_texts(self) -> None:
         TextEditor(self.root, self.write)

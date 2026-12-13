@@ -17,6 +17,8 @@
   python youtube_upload.py login                        # 브라우저에서 로또대장 채널 계정으로 로그인
   python youtube_upload.py upload [폴더] [--privacy public] [--dry-run]   # 폴더 생략 시 가장 최근 폴더
   python youtube_upload.py channel [--dry-run]         # channel_meta.json 의 언어별 채널 설명을 채널에 반영
+  python youtube_upload.py sync [폴더]                  # 이미 올린 영상의 제목·설명·해시태그·언어·썸네일을 다시 맞춤
+                                                         (폴더 생략 시 올린 기록이 있는 모든 폴더) + 채널 설명
 
 영상 제목·설명·해시태그는 올리는 순간의 youtube_meta.json 으로 다시 만듭니다
 (관리 화면 '설명·해시태그 편집'에서 고친 내용이 이미 만든 영상에도 적용됨).
@@ -164,7 +166,8 @@ def video_body(lang: str, yt_text: dict, privacy: str) -> dict:
     return {
         "snippet": {"title": _clean(yt_text["title"])[:100], "description": _clean(yt_text["description"])[:4900],
                     "tags": tags, "categoryId": str(YT.get("category_id", "28")),
-                    "defaultLanguage": YT_LANG.get(lang, lang)},
+                    # 영상 글자 언어와 음성 언어를 영상 언어로 지정 (안 하면 유튜브가 배경음악만 듣고 엉뚱한 언어로 추측)
+                    "defaultLanguage": YT_LANG.get(lang, lang), "defaultAudioLanguage": YT_LANG.get(lang, lang)},
         "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False, "embeddable": True,
                    "containsSyntheticMedia": False},
     }
@@ -256,6 +259,69 @@ def update_channel(dry_run: bool = False) -> None:
     log("유튜브에 반영되기까지 몇 분 걸릴 수 있어요.")
 
 
+def set_thumbnail(yt, video_id: str, path: Path) -> str:
+    """썸네일 적용. 돌려주는 값: 'ok' / 'unverified'(채널 전화 인증 필요) / 'error:...'"""
+    from googleapiclient.errors import HttpError
+    from googleapiclient.http import MediaFileUpload
+    try:
+        yt.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(str(path), mimetype="image/jpeg")).execute()
+        return "ok"
+    except HttpError as e:
+        msg = str(e)
+        if e.resp.status == 403 and ("forbidden" in msg.lower() or "permission" in msg.lower()):
+            return "unverified"
+        return "error:" + msg[-160:]
+
+
+THUMB_HELP = ("맞춤 썸네일은 전화번호 인증을 마친 채널만 쓸 수 있어요. https://www.youtube.com/verify 에서 인증한 뒤 "
+              "관리 화면 '올린 영상 다시 맞추기'를 누르면 썸네일이 적용돼요.")
+
+
+def sync_folder(yt, folder: Path) -> None:
+    """이미 올린 영상의 제목·설명·해시태그·언어를 지금의 youtube_meta.json 으로 다시 맞추고, 썸네일을 적용합니다."""
+    up_path = folder / "uploads.json"
+    if not up_path.exists():
+        return
+    info = json.loads((folder / "영상정보.json").read_text(encoding="utf-8"))
+    ups = json.loads(up_path.read_text(encoding="utf-8"))
+    log(f"=== 다시 맞추기: {folder.name} ===")
+    for lang, u in ups.items():
+        if lang.startswith("_") or not (u or {}).get("videoId") or lang not in info["videos"]:
+            continue
+        v, vid = info["videos"][lang], u["videoId"]
+        body = video_body(lang, fresh_text(lang, info, v), u.get("privacy") or "public")
+        items = yt.videos().list(part="snippet", id=vid).execute().get("items", [])
+        if not items:
+            log(f"[{lang}] 유튜브에서 영상을 찾지 못했어요 (지워졌을 수 있음): {vid}")
+            continue
+        snip = items[0]["snippet"]
+        new = {**{k: snip[k] for k in ("title", "description", "categoryId") if k in snip}, **body["snippet"]}
+        yt.videos().update(part="snippet", body={"id": vid, "snippet": new}).execute()
+        u["title"] = new["title"]
+        msg = f"[{lang}] 제목·설명·해시태그·언어({new['defaultLanguage']}) 적용"
+        th = folder / (v.get("thumbnail") or f"lottoleader_{lang}_썸네일.jpg")
+        if th.exists():
+            r = set_thumbnail(yt, vid, th)
+            u["thumbnail"] = r
+            msg += {"ok": ", 썸네일 적용"}.get(r, ", 썸네일 못 함(채널 인증 필요)" if r == "unverified" else f", 썸네일 오류 {r}")
+        log(msg + f": https://youtube.com/shorts/{vid}")
+        up_path.write_text(json.dumps(ups, ensure_ascii=False, indent=1), encoding="utf-8")
+    if any((u or {}).get("thumbnail") == "unverified" for k, u in ups.items() if not k.startswith("_")):
+        log(THUMB_HELP)
+
+
+def sync_all(folder: Path | None = None) -> None:
+    yt = _yt()
+    ch, saved = my_channel(yt), saved_channel()
+    if saved and ch and saved["id"] != ch["id"]:
+        raise SystemExit(f"로그인한 채널({ch['title']})이 연결한 채널({saved['title']})과 달라요. 바꾸지 않았어요.")
+    from make_shorts import OUT_ROOT
+    folders = [folder] if folder else sorted(d for d in OUT_ROOT.glob("20??-??-??_*그룹") if (d / "uploads.json").exists())
+    for f in folders:
+        sync_folder(yt, f)
+    update_channel()
+
+
 def latest_folder() -> Path | None:
     sys.path.insert(0, str(HERE))
     from make_shorts import OUT_ROOT
@@ -312,10 +378,17 @@ def upload_folder(folder: Path | None, privacy: str | None = None, dry_run: bool
             up_path.write_text(json.dumps(ups, ensure_ascii=False, indent=1), encoding="utf-8")
             log("유튜브 하루 업로드 한도에 걸렸어요. 내일 다시 '유튜브에 올리기'를 누르면 남은 언어만 올려요.")
             break
+        th = folder / (v.get("thumbnail") or f"lottoleader_{lang}_썸네일.jpg")
+        if th.exists():
+            res["thumbnail"] = set_thumbnail(yt, res["videoId"], th)
+            if res["thumbnail"] != "ok":
+                log(f"[{lang}] 썸네일은 적용하지 못했어요 ({res['thumbnail']}).")
         ups[lang] = res
         up_path.write_text(json.dumps(ups, ensure_ascii=False, indent=1), encoding="utf-8")
         mark = " 🔒 비공개로 잠김(아래 안내 참고)" if res["locked"] else ""
         log(f"[{lang}] 완료: https://youtube.com/shorts/{res['videoId']} ({res['privacy']}){mark}")
+    if any((u or {}).get("thumbnail") == "unverified" for k, u in ups.items() if not k.startswith("_")):
+        log(THUMB_HELP)
     if any((u or {}).get("locked") for k, u in ups.items() if not k.startswith("_")):
         log("\n🔒 일부 영상이 '비공개'로 잠겼어요. 감사(audit)를 받지 않은 Google Cloud 프로젝트에서 API 로 올리면 "
             "유튜브가 이렇게 잠급니다. 유튜브 스튜디오에서 공개로 바꾸거나, "
@@ -337,6 +410,8 @@ def main() -> None:
     p.add_argument("folder", nargs="?")
     p.add_argument("--privacy", default="")
     p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("sync")
+    p.add_argument("folder", nargs="?")
     p = sub.add_parser("channel")
     p.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -358,6 +433,8 @@ def main() -> None:
         log("로그아웃했어요 (이 PC 에 저장된 로그인 정보 삭제).")
     elif a.cmd == "upload":
         upload_folder(Path(a.folder) if a.folder else None, a.privacy or None, a.dry_run)
+    elif a.cmd == "sync":
+        sync_all(Path(a.folder) if a.folder else None)
     elif a.cmd == "channel":
         update_channel(a.dry_run)
 

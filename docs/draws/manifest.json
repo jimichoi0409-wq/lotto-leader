@@ -24,9 +24,9 @@
     },
     "ca649": {
       "file": "ca649.csv",
-      "count": 4475,
-      "latestDate": "2026-12-09",
-      "sha256": "e5b6312a6ecf94b5b3218ce8fa2c7d0d453201484912668bf8ffd5e29e22309d",
+      "count": 4476,
+      "latestDate": "2026-12-12",
+      "sha256": "886dc3985d4a92b12c3d82e9fe1a1f8a43db5d356ff78422a30bfca435a79f31",
       "revision": 0
     },
     "euromillions": {
@@ -73,9 +73,9 @@
     },
     "vn_mega645": {
       "file": "vn_mega645.csv",
-      "count": 1600,
-      "latestDate": "2026-12-11",
-      "sha256": "78a469f4a4b2f9b911711e3214608b8f0e57f2ca1a49257943a9778b157ae78c",
+      "count": 1601,
+      "latestDate": "2026-12-13",
+      "sha256": "3f79757c0ba6d20a4de1c121ffb41be326766e59f4ed0e33dc6da3957c7f05a2",
       "revision": 0
     }
   }

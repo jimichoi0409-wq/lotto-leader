@@ -45,16 +45,16 @@
     },
     "fr_loto": {
       "file": "fr_loto.csv",
-      "count": 2846,
-      "latestDate": "2026-12-12",
-      "sha256": "70b41f2c28ad8e03da87ca59b9f9ef7a9d50654c06b8df22fd45857ea00d388b",
+      "count": 2847,
+      "latestDate": "2026-12-14",
+      "sha256": "7deaf974165fd7943ad2a0e8674dab5efa4d4dd1db9294834a9de4bd8dc92956",
       "revision": 0
     },
     "jp_loto6": {
       "file": "jp_loto6.csv",
-      "count": 2162,
-      "latestDate": "2026-12-10",
-      "sha256": "806012c169ef9385a67bc78bdc72bf59fe79fccc2aa6cf9a16c43accf6622f99",
+      "count": 2163,
+      "latestDate": "2026-12-14",
+      "sha256": "7f2279c28e256ad64fbccbc9f286261f1aca6c0d5bbb19684df7ef99314be983",
       "revision": 0
     },
     "jp_loto7": {

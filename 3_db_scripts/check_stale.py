@@ -28,6 +28,12 @@ GRACE_HOURS = 18
 # 추첨일이 불규칙한 복권은 이만큼 더 여유를 둡니다
 IRREGULAR_LENIENCY_DAYS = 4
 
+# 정규 추첨을 쉬는 기간 (이 기간의 추첨일은 기대하지 않음). 끝난 항목은 지워도 됩니다.
+# 메가세나: 2026년 정규 추첨은 12-15(3099회)로 끝나고, 다음은 2027-01-01 메가 다 비라다(3100회)
+DRAW_PAUSES = {
+    "br_megasena": [("2026-12-16", "2026-12-31")],
+}
+
 # 시간대 DB 가 없는 PC(Windows)에서 시험할 때만 쓰는 표준시 (서머타임 무시)
 _FALLBACK_OFFSETS = {
     "Asia/Seoul": 9, "Asia/Tokyo": 9, "Asia/Ho_Chi_Minh": 7,
@@ -54,6 +60,8 @@ def expected_latest(game, now_utc):
         day = (local_now - dt.timedelta(days=back)).date()
         code = WEEKDAYS[day.weekday()]
         if code not in game["drawDays"]:
+            continue
+        if any(f <= day.isoformat() <= t for f, t in DRAW_PAUSES.get(game.get("id"), [])):
             continue
         time = game.get("drawTimeByDay", {}).get(code, game.get("drawTime", "20:00"))
         hh, mm = map(int, time.split(":"))

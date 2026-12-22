@@ -10,9 +10,9 @@
     },
     "powerball": {
       "file": "powerball.csv",
-      "count": 1448,
-      "latestDate": "2026-12-19",
-      "sha256": "5aa4e4a88d97cf3ca28672196746a82bb0ac4e0b620905dd0580e9c2c08a5275",
+      "count": 1449,
+      "latestDate": "2026-12-21",
+      "sha256": "72354a1579383ef1ff464d476320a96ebe5b44771abcae151ac166f305a92779",
       "revision": 0
     },
     "megamillions": {
@@ -45,9 +45,9 @@
     },
     "fr_loto": {
       "file": "fr_loto.csv",
-      "count": 2849,
-      "latestDate": "2026-12-19",
-      "sha256": "568c435496db1b0d3060e0436fb714cab7304a0759c1a15b9e19469b0da6420f",
+      "count": 2850,
+      "latestDate": "2026-12-21",
+      "sha256": "d6e26f902630c8f6e775a7b822dc19352ac723d7bf2755fa17f389a329f7cc8f",
       "revision": 0
     },
     "jp_loto6": {

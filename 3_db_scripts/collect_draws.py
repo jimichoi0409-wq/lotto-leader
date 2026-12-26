@@ -27,6 +27,7 @@
                (CSVの利用条件 2026年10月13日版). 공식 미즈호은행은 해외 접속 차단
   vn_mega645   NhanAZ-Data/vietlott-data-collector, datasets 브랜치 (Vietlott 공식 결과 PDF 대조 기록 포함) 를 기본으로,
                vietvudanh/vietlott-data 와 겹치는 회차를 서로 대조해 하나라도 다르면 실패 처리.
+               기본 출처가 늦으면 vietvudanh 의 새 회차를 xosominhngoc.net.vn 과 대조해 같을 때만 먼저 반영 (2026-12-26).
                공식 vietlott.vn 은 해외 접속 차단. 데이터 이용 조건은 원 출처(Vietlott)를 따름
   ca649        자동 출처 없음. 과거분은 Kaggle "Lotto 6/49 Historical Dataset" (CC0) 를 --import 로 넣음 (2026-10-25,
                WCLC 공식 페이지 74회 대조 일치). 새 회차는 관리자 입력 양식(admin_entry.py)
@@ -42,6 +43,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+import re
 import sys
 import urllib.request
 import zipfile
@@ -331,6 +333,30 @@ def _check_official(game_id, draws):
 # ---------------------------------------------------------------- 베트남 메가 6/45 (공개 저장소 2곳 대조)
 VN_PRIMARY = "https://raw.githubusercontent.com/NhanAZ-Data/vietlott-data-collector/datasets/datasets/draws/mega645/all.csv"
 VN_SECONDARY = "https://raw.githubusercontent.com/vietvudanh/vietlott-data/main/data/power645.jsonl"
+VN_CONFIRM = "https://xosominhngoc.net.vn/kqxs-mega-645"  # 최신 회차
+
+
+def _vn_confirm():
+    """{추첨일: (회차, 번호)}. 접속이 안 되거나 화면이 바뀌면 빈 값 → 기본 출처가 올라올 때까지 기다림"""
+    try:
+        text = re.sub(r"<[^>]*>", " ", http_get(VN_CONFIRM).decode("utf-8", "replace"))
+    except Exception as e:
+        print(f"[참고] vn_mega645: 대조 사이트 접속 안 됨 ({e})")
+        return {}
+    found = re.findall(r"ngày\s+(\d\d)/(\d\d)/(\d{4})\s+Kỳ vé\s+#(\d+)\s+Bộ số trúng thưởng((?:\s+\d\d){6})(?!\s+\d\d\s)", text)
+    return {f"{y}-{m}-{d}": (int(no), sorted(map(int, main.split()))) for d, m, y, no, main in found}
+
+
+def _vn_extend(primary, secondary, confirm):
+    """기본 출처보다 앞선 보조 출처 회차 중, 바로 다음 회차이고 대조 사이트와 같은 것만 순서대로 추가"""
+    last = max(primary)
+    for d in sorted(x for x in secondary if x > last):
+        if secondary[d][0] != primary[last][0] + 1 or d not in confirm:
+            break
+        if confirm[d] != secondary[d]:
+            raise RuntimeError(f"vn_mega645 {d}: 두 출처가 다름 {secondary[d]} / {confirm[d]} — 확인 필요")
+        primary[d] = secondary[d]
+        last = d
 
 
 def collect_vn_mega645():
@@ -350,6 +376,10 @@ def collect_vn_mega645():
     diff = [d for d in set(primary) & set(secondary) if primary[d] != secondary[d]]
     if diff:
         raise RuntimeError(f"vn_mega645: 두 출처가 다른 회차 {sorted(diff)[:5]} — 확인 필요")
+    if max(secondary) > max(primary):
+        # 이미 등록된 회차도 대조에 써서, 기본 출처가 두 회 이상 늦어도 이어지게 함
+        known = {d: (no, m) for no, (d, m, _) in enumerate(_existing("vn_mega645"), 1)}
+        _vn_extend(primary, secondary, {**known, **_vn_confirm()})
     ids = [primary[d][0] for d in sorted(primary)]
     if ids != list(range(1, len(ids) + 1)):
         raise RuntimeError("vn_mega645: 회차 번호가 연속되지 않음")

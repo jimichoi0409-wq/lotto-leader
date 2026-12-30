@@ -17,9 +17,9 @@
     },
     "megamillions": {
       "file": "megamillions.csv",
-      "count": 180,
-      "latestDate": "2026-12-25",
-      "sha256": "b3433793eaaaf67653cf1236c61f23407d505b1ba5c5678e2aa81686b267961f",
+      "count": 181,
+      "latestDate": "2026-12-29",
+      "sha256": "8319c3c35194a49fcbe15f1108cfb56c3a256b7316c264140fc2ceb53ae87f48",
       "revision": 0
     },
     "ca649": {
@@ -31,16 +31,16 @@
     },
     "euromillions": {
       "file": "euromillions.csv",
-      "count": 1070,
-      "latestDate": "2026-12-25",
-      "sha256": "6769612f400ea20d9f128fea9d23e08c9a2712d8d9db1e8ee57691e2df61d62e",
+      "count": 1071,
+      "latestDate": "2026-12-29",
+      "sha256": "2a732e93a04d34b75e0cccda3b92fcfe2d77e930057c137139c72ca16bc7df53",
       "revision": 0
     },
     "eurojackpot": {
       "file": "eurojackpot.csv",
-      "count": 138,
-      "latestDate": "2026-12-25",
-      "sha256": "d11cc9c03a394252ec5d77735348a5501a1d55e7094cb13333e2fe440ceba949",
+      "count": 139,
+      "latestDate": "2026-12-29",
+      "sha256": "2bb5682198203ec16eb513d146e0320c8ca9484909ec0c2ec4fbf294ab871a17",
       "revision": 0
     },
     "fr_loto": {
@@ -73,9 +73,9 @@
     },
     "vn_mega645": {
       "file": "vn_mega645.csv",
-      "count": 1607,
-      "latestDate": "2026-12-27",
-      "sha256": "98a3d05025e1de8ecefa7ae6f754c357622c50be3d3717c06d06d09db64c66fd",
+      "count": 1608,
+      "latestDate": "2026-12-30",
+      "sha256": "23cc8581107a1b888306113d5bd87e6b90fa103aea1430db40f875326db806c2",
       "revision": 0
     }
   }

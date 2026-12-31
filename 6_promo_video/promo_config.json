@@ -4,7 +4,7 @@
     "A": ["ko", "en", "ja", "es"],
     "B": ["fr", "de", "pt", "vi"]
   },
-  "output_folder": "로또리더영상",
+  "output_folder": "개발작업/1. 로또번호분석앱/로또리더영상",
   "bgm_folder": "~/Documents/blog-auto-post/BGM",
   "bgm_volume": 0.32,
   "length_sec": [100, 120],

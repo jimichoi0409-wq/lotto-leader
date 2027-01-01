@@ -34,6 +34,13 @@ DRAW_PAUSES = {
     "br_megasena": [("2026-12-16", "2026-12-31")],
 }
 
+# 해마다 추첨을 쉬는 날 (월-일).
+# 일본 로또6·로또7: 첫 회부터 지금까지 12-31 ~ 01-03 에 추첨한 기록이 한 번도 없음
+YEARLY_NO_DRAW = {
+    "jp_loto6": {"12-31", "01-01", "01-02", "01-03"},
+    "jp_loto7": {"12-31", "01-01", "01-02", "01-03"},
+}
+
 # 시간대 DB 가 없는 PC(Windows)에서 시험할 때만 쓰는 표준시 (서머타임 무시)
 _FALLBACK_OFFSETS = {
     "Asia/Seoul": 9, "Asia/Tokyo": 9, "Asia/Ho_Chi_Minh": 7,
@@ -62,6 +69,8 @@ def expected_latest(game, now_utc):
         if code not in game["drawDays"]:
             continue
         if any(f <= day.isoformat() <= t for f, t in DRAW_PAUSES.get(game.get("id"), [])):
+            continue
+        if day.strftime("%m-%d") in YEARLY_NO_DRAW.get(game.get("id"), ()):
             continue
         time = game.get("drawTimeByDay", {}).get(code, game.get("drawTime", "20:00"))
         hh, mm = map(int, time.split(":"))

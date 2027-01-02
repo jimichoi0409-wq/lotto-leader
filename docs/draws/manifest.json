@@ -3,9 +3,9 @@
   "games": {
     "kr645": {
       "file": "kr645.csv",
-      "count": 1256,
-      "latestDate": "2026-12-26",
-      "sha256": "5b27fb354d6cb645bd92b906abf5743cf9bc2951a4fc42abba03eb987f29803b",
+      "count": 1257,
+      "latestDate": "2027-01-02",
+      "sha256": "f8c9ac3b52ca5c3560f07f163262bd873d06424253dfb9ee97f26dc7a533fe28",
       "revision": 0
     },
     "powerball": {
@@ -17,9 +17,9 @@
     },
     "megamillions": {
       "file": "megamillions.csv",
-      "count": 181,
-      "latestDate": "2026-12-29",
-      "sha256": "8319c3c35194a49fcbe15f1108cfb56c3a256b7316c264140fc2ceb53ae87f48",
+      "count": 182,
+      "latestDate": "2027-01-01",
+      "sha256": "e9e0fe87051f0306f8cc47cec3d6f28d26ff0a1e69c22761a98e4aa2f38b843a",
       "revision": 0
     },
     "ca649": {
@@ -31,16 +31,16 @@
     },
     "euromillions": {
       "file": "euromillions.csv",
-      "count": 1071,
-      "latestDate": "2026-12-29",
-      "sha256": "2a732e93a04d34b75e0cccda3b92fcfe2d77e930057c137139c72ca16bc7df53",
+      "count": 1072,
+      "latestDate": "2027-01-01",
+      "sha256": "8717b8720b0ecbf75105e155f2c8fe46b3443e9951c017929d83f21c50060a37",
       "revision": 0
     },
     "eurojackpot": {
       "file": "eurojackpot.csv",
-      "count": 139,
-      "latestDate": "2026-12-29",
-      "sha256": "2bb5682198203ec16eb513d146e0320c8ca9484909ec0c2ec4fbf294ab871a17",
+      "count": 140,
+      "latestDate": "2027-01-01",
+      "sha256": "362f17d086ae95dfd6a4c069308ab3bb2091f23de4fa8446305bd22e5cbda0ab",
       "revision": 0
     },
     "fr_loto": {
@@ -66,9 +66,9 @@
     },
     "br_megasena": {
       "file": "br_megasena.csv",
-      "count": 3099,
-      "latestDate": "2026-12-15",
-      "sha256": "aab457dd6d4a8ad013ef752621daf69951eccf236912ccf484654ec4fb15ebc5",
+      "count": 3100,
+      "latestDate": "2027-01-01",
+      "sha256": "818526b190e634bcd9d722786527b76d8393ff7e9434eaa289b70430fe323b9a",
       "revision": 0
     },
     "vn_mega645": {
